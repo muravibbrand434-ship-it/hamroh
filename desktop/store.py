@@ -130,6 +130,78 @@ class Store:
         return "\n".join(out)
 
 
+    # ----- savdo daftari -----
+    def add_sale(self, amount, note=""):
+        with _lock:
+            s = self._load("sales")
+            s.append({"a": int(amount), "n": str(note)[:120], "time": time.time()})
+            self._save("sales", s[-3000:])
+
+    def sales(self, since=0):
+        return [x for x in self._load("sales") if x["time"] >= since]
+
+    # ----- qarz daftari -----
+    def debts(self):
+        return self._load("debts")
+
+    def add_debt(self, who, amount, direction="menga", due=""):
+        with _lock:
+            d = self.debts()
+            d.append({"id": self._id(), "who": str(who)[:60], "a": int(amount),
+                      "dir": "mendan" if str(direction).startswith("mendan") else "menga",
+                      "due": str(due)[:20], "time": time.time(), "closed": False})
+            self._save("debts", d)
+
+    def close_debt(self, who):
+        n = 0
+        with _lock:
+            d = self.debts()
+            for x in d:
+                if not x["closed"] and x["who"].lower() == str(who).strip().lower():
+                    x["closed"] = True
+                    n += 1
+            self._save("debts", d)
+        return n
+
+    def ledger_text(self):
+        day0 = datetime.now().replace(hour=0, minute=0, second=0, microsecond=0).timestamp()
+        today = self.sales(day0)
+        week = self.sales(day0 - 6 * 86400)
+        open_ = [x for x in self.debts() if not x["closed"]]
+        me = [x for x in open_ if x["dir"] == "menga"]
+        i_owe = [x for x in open_ if x["dir"] == "mendan"]
+        out = [f"Bugungi savdo: {money(sum(x['a'] for x in today))} ({len(today)} ta)",
+               f"Oxirgi 7 kun: {money(sum(x['a'] for x in week))}",
+               f"Menga qarzdorlar: {money(sum(x['a'] for x in me))}"]
+        out += [f"  • {x['who']} — {money(x['a'])}" + (f" (muddat: {x['due']})" if x["due"] else "") for x in me[:10]]
+        out.append(f"Mening qarzlarim: {money(sum(x['a'] for x in i_owe))}")
+        out += [f"  • {x['who']} — {money(x['a'])}" + (f" (muddat: {x['due']})" if x["due"] else "") for x in i_owe[:10]]
+        return "\n".join(out)
+
+    # ----- o'rganilgan ko'nikmalar -----
+    def add_skill(self, task, steps):
+        with _lock:
+            k = self._load("skills")
+            k.append({"task": str(task)[:200], "steps": "\n".join(steps[-12:])[:1500], "time": time.time()})
+            self._save("skills", k[-40:])
+
+    def similar_skills(self, task):
+        words = {w for w in re.split(r"\W+", str(task).lower()) if len(w) >= 4}
+        if not words:
+            return ""
+        scored = []
+        for k in self._load("skills"):
+            n = len(words & set(re.split(r"\W+", k["task"].lower())))
+            if n >= 2:
+                scored.append((n, k))
+        scored.sort(key=lambda x: -x[0])
+        return "\n\n".join(f"Vazifa: {k['task']}\nQadamlar:\n{k['steps']}" for _, k in scored[:2])
+
+
+def money(v):
+    return f"{int(v):,}".replace(",", " ") + " so'm"
+
+
 def fmt(ts, pattern="%d.%m %H:%M"):
     return datetime.fromtimestamp(ts).strftime(pattern)
 

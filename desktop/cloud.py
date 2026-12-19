@@ -46,11 +46,12 @@ def _call(url, body=None, token=None):
         raise CloudError("Serverga ulanib bo'lmadi. Internetni tekshiring yoki birozdan keyin urinib ko'ring.")
 
 
-def register(cfg):
+def register(cfg, ref=""):
     base = server_url(cfg, refresh=True)
     if not base:
         raise CloudError("Server manzili topilmadi. Sozlamalarda kiriting.")
-    r = _call(base + "/v1/register", {"name": cfg.get("name", ""), "platform": "windows " + platform.release()})
+    r = _call(base + "/v1/register", {"name": cfg.get("name", ""), "platform": "windows " + platform.release(),
+                                      "ref": ref})
     cfg["token"] = r["token"]
     cfg["provider"] = "hamroh"
     return r
@@ -78,3 +79,16 @@ def chat(cfg, system, msgs, image=None):
         if fresh and fresh != base:
             return _call(fresh + "/v1/chat", body).get("text", "")
         raise
+
+
+# --- Telefon ↔ kompyuter ---
+def pair_create(cfg):
+    return _call(server_url(cfg) + "/v1/pair/create", {"token": cfg.get("token")})
+
+
+def relay_poll(cfg):
+    return _call(server_url(cfg) + "/v1/relay/poll", {"token": cfg.get("token")}).get("command")
+
+
+def relay_result(cfg, cid, result):
+    return _call(server_url(cfg) + "/v1/relay/result", {"token": cfg.get("token"), "id": cid, "result": result})

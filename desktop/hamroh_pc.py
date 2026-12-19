@@ -15,6 +15,7 @@ import cloud  # noqa: E402
 import llm  # noqa: E402
 from agent import Agent  # noqa: E402
 import store as st  # noqa: E402
+import telegram_bot as tg  # noqa: E402
 from pc import Computer  # noqa: E402
 
 # Milliy ranglar: lojuvard, firuza, oltin, anor, Samarqand qog'ozi
@@ -72,6 +73,9 @@ class App:
         self.agent = Agent(Computer(), self, self.store)
         self.tab = "bugun"
         self.wheel_target = None
+        self._on_done = None
+        self.pending = []  # band paytida kelgan buyruqlar (Telegram, telefon)
+        self.bot = tg.Bot(self)
         self.status_win = None
         self.status_lbl = None
         self._build()
@@ -79,6 +83,9 @@ class App:
         self._load_chat()
         self.show_tab("bugun")
         threading.Thread(target=self._scheduler_loop, daemon=True).start()
+        threading.Thread(target=self._relay_loop, daemon=True).start()
+        if self.cfg.get("tg_token"):
+            self.bot.start()
         if not self.cfg.get("onboarded"):
             self.root.after(200, self.onboarding)
         elif not self._key():
@@ -251,7 +258,11 @@ class App:
         self.entry.delete("1.0", "end")
         self.start_task(task)
 
-    def start_task(self, task, task_id=None, prefix=""):
+    def start_task(self, task, task_id=None, prefix="", on_done=None):
+        if self.agent.running:
+            self.pending.append((task, task_id, prefix, on_done))
+            return
+        self._on_done = on_done
         if self.tab != "suhbat":
             self.show_tab("suhbat")
         self.add_msg(True, prefix + task)
@@ -307,6 +318,19 @@ class App:
                     self.add_msg(False, val)
                     self.send_btn.configure(text="➤", bg=FIRUZA)
                     self._render_tabbar()
+                    cb, self._on_done = self._on_done, None
+                    if cb:
+                        threading.Thread(target=cb, args=(val,), daemon=True).start()
+                    if self.pending:
+                        nxt = self.pending.pop(0)
+                        self.root.after(500, lambda n=nxt: self.start_task(*n))
+                elif kind == "tg_task":
+                    text, reply = val
+                    self.start_task(text, prefix="✈ ", on_done=reply)
+                elif kind == "remote":
+                    cmd = val
+                    self.start_task(cmd["text"], prefix="📱 ",
+                                    on_done=lambda ans, cid=cmd["id"]: self._relay_reply(cid, ans))
                 elif kind == "hide":
                     self.root.iconify()
                 elif kind == "show":
@@ -549,7 +573,65 @@ class App:
                       relief="flat", bg="white", fg=ANOR, cursor="hand2", font=("Segoe UI", 10, "bold")).pack(side="right")
 
     # ================= Kun xulosasi va jadval =================
-    def make_brief(self, auto=False):
+    # ================= Telegram bot va telefon uchun =================
+    def save_cfg(self):
+        save_cfg(self.cfg)
+
+    def run_task(self, text, reply):
+        self.q.put(("tg_task", (text, reply)))
+
+    def brief_text(self, reply):
+        self.q.put(("call", lambda: self.make_brief(auto=False, reply=reply)))
+
+    def _ask_ai(self, cfg, system, prompt):
+        msgs = [{"role": "user", "text": prompt}]
+        if cfg.get("provider", "hamroh") == "hamroh":
+            return cloud.chat(cfg, system, msgs)
+        p = cfg["provider"]
+        return llm.complete(p, cfg.get("keys", {}).get(p, ""), cfg.get("models", {}).get(p) or llm.DEFAULT_MODELS[p],
+                            system, msgs)
+
+    def transcribe(self, data, mime="audio/ogg"):
+        """Ovozli xabar → matn (Gemini) → qisqa mazmun (asosiy AI)."""
+        import base64
+        key = self.cfg.get("gemini_voice_key", "")
+        if not key:
+            return ("Ovozli xabarlarni kompyuterda tushunish uchun Sozlamalarda «Yaxshi ovoz (Gemini)» kalitini qo'shing. "
+                    "Telefondagi Hamroh esa ovozli xabarni bepul yozib bera oladi.")
+        try:
+            text = llm.complete("gemini", key, "gemini-2.5-flash", "Ovozli xabarni so'zma-so'z, asl tilida yozib ber.",
+                                [{"role": "user", "text": "Faqat yozuvni qaytar."}], None,
+                                {"data": base64.b64encode(data).decode(), "mime": mime}).strip()
+        except Exception as e:  # noqa: BLE001
+            return f"⚠ Ovozni tanib bo'lmadi: {e}"
+        cfg = json.loads(json.dumps(self.cfg))
+        lang = {"uz": "o'zbek", "ru": "rus", "en": "ingliz"}.get(cfg.get("lang", "uz"), "o'zbek")
+        try:
+            summary = self._ask_ai(cfg, "Sen Hamroh — shaxsiy yordamchisan.",
+                                   f"Ovozli xabar yozuvi:\n{text}\n\nMazmunini {lang} tilida 1-3 qatorda ayt. "
+                                   "Javob kutilsa, bitta qisqa javob variantini taklif qil.")
+        except Exception as e:  # noqa: BLE001
+            summary = f"(qisqa mazmun olinmadi: {e})"
+        return f"🎙 Yozuv:\n{text}\n\n📝 Qisqacha:\n{summary}"
+
+    def _relay_loop(self):
+        while True:
+            time.sleep(8)
+            try:
+                if self.cfg.get("provider", "hamroh") == "hamroh" and self.cfg.get("token"):
+                    cmd = cloud.relay_poll(self.cfg)
+                    if cmd:
+                        self.q.put(("remote", cmd))
+            except Exception:
+                pass
+
+    def _relay_reply(self, cid, answer):
+        try:
+            cloud.relay_result(self.cfg, cid, answer)
+        except Exception:
+            pass
+
+    def make_brief(self, auto=False, reply=None):
         if not self._key():
             return
         cfg = json.loads(json.dumps(self.cfg))
@@ -571,6 +653,8 @@ class App:
 
         def done(r):
             text = ("⚠ " + str(r)) if isinstance(r, Exception) else r.strip()
+            if reply:
+                threading.Thread(target=reply, args=(text,), daemon=True).start()
             if not isinstance(r, Exception):
                 self.cfg["last_brief"] = text
                 self.cfg["last_brief_at"] = time.time()
@@ -608,7 +692,22 @@ class App:
 
     def _run_scheduled(self, tid):
         t = self.store.task(tid)
-        if not t or t["status"] != st.SCHEDULED or self.agent.running:
+        if not t or t["status"] != st.SCHEDULED:
+            return
+        if t["prompt"].startswith("ESLATMA:"):
+            text = t["prompt"][len("ESLATMA:"):]
+            if t.get("repeat") == "daily":
+                self.store.update_task(tid, next_at=st.parse_time(st.fmt(t["next_at"], "%H:%M")))
+            else:
+                self.store.update_task(tid, status=st.DONE, result="Eslatildi")
+            self.add_msg(False, "⏰ Eslatma: " + text)
+            self.show_main()
+            self._show_status_win("⏰ " + text)
+            self.root.after(15000, self._hide_status_win)
+            if self.cfg.get("tg_owner"):
+                threading.Thread(target=self.bot.send, args=(self.cfg["tg_owner"], "⏰ Eslatma: " + text), daemon=True).start()
+            return
+        if self.agent.running:
             return
         if t.get("repeat") == "daily":
             nxt = st.parse_time(st.fmt(t["next_at"], "%H:%M"))
@@ -629,11 +728,20 @@ class App:
 
     # ---------- Sozlamalar ----------
     def open_settings(self):
-        d = tk.Toplevel(self.root)
-        d.title("Sozlamalar")
-        d.configure(bg="white", padx=20, pady=16)
-        d.transient(self.root)
-        d.resizable(False, False)
+        win = tk.Toplevel(self.root)
+        win.title("Sozlamalar")
+        win.configure(bg="white")
+        win.transient(self.root)
+        win.geometry(f"480x{min(760, self.root.winfo_screenheight() - 80)}")
+        canvas = tk.Canvas(win, bg="white", highlightthickness=0)
+        sbar = ttk.Scrollbar(win, command=canvas.yview)
+        d = tk.Frame(canvas, bg="white", padx=20, pady=16)
+        canvas.create_window(0, 0, window=d, anchor="nw")
+        d.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.configure(yscrollcommand=sbar.set)
+        sbar.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+        win.bind("<MouseWheel>", lambda e: canvas.yview_scroll(int(-e.delta / 120), "units"))
 
         def label(parent, t):
             tk.Label(parent, text=t, bg="white", fg=INK, font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(12, 4))
@@ -745,7 +853,7 @@ class App:
                             return
                         save_cfg(self.cfg)
                         self._update_who()
-                        d.destroy()
+                        win.destroy()
                     self._bg(lambda: cloud.register(self.cfg), done)
                     return
             else:
@@ -753,7 +861,63 @@ class App:
                 self.cfg.setdefault("models", {})[p] = model_var.get().strip()
             save_cfg(self.cfg)
             self._update_who()
-            d.destroy()
+            win.destroy()
+
+        # --- Telegram bot ---
+        label(d, "Telegram bot (o'z botingiz)")
+        tk.Label(d, text="1) Telegram'da @BotFather → /newbot → bot nomini yozing\n2) Berilgan tokenni shu yerga qo'ying va «Ulash»ni bosing\n"
+                         "3) Botingizga chiqqan kodni yuboring: /start 123456",
+                 bg="white", fg=SIYOH_SOFT, font=("Segoe UI", 9), justify="left").pack(anchor="w")
+        trow = tk.Frame(d, bg="white")
+        trow.pack(anchor="w", pady=(4, 0))
+        tg_var = tk.StringVar(value=self.cfg.get("tg_token", ""))
+        tk.Entry(trow, textvariable=tg_var, width=34, show="•", font=("Segoe UI", 10), relief="solid", bd=1).pack(side="left")
+        tg_status = tk.Label(d, bg="white", fg=LAZURI, font=("Segoe UI", 9), wraplength=400, justify="left")
+        tg_status.pack(anchor="w")
+        if self.cfg.get("tg_owner"):
+            tg_status.configure(text=f"Bot ulangan ✓ ({self.bot.status})")
+        elif self.cfg.get("tg_code"):
+            tg_status.configure(text=f"Botingizga yuboring: /start {self.cfg['tg_code']}")
+
+        def connect_bot():
+            token = tg_var.get().strip()
+            if not token:
+                return
+            tg_status.configure(text="Tekshirilmoqda…")
+
+            def done(r):
+                if isinstance(r, Exception):
+                    tg_status.configure(text="⚠ " + str(r))
+                    return
+                self.cfg["tg_token"] = token
+                self.cfg["tg_owner"] = None
+                self.cfg["tg_code"] = tg.new_code()
+                save_cfg(self.cfg)
+                self.bot.start()
+                tg_status.configure(text=f"@{r} topildi. Endi botingizga yuboring:  /start {self.cfg['tg_code']}")
+            self._bg(lambda: tg.check_token(token), done)
+        tk.Button(trow, text="Ulash", command=connect_bot, bg=FIRUZA, fg="white", relief="flat",
+                  font=("Segoe UI", 9, "bold"), padx=10).pack(side="left", padx=(6, 0))
+
+        # --- Telefonni ulash ---
+        label(d, "Telefonni ulash (Pro)")
+        prow = tk.Frame(d, bg="white")
+        prow.pack(anchor="w")
+        pair_lbl = tk.Label(prow, text="", bg="white", fg=LAZURI, font=("Segoe UI", 10, "bold"))
+
+        def pair():
+            pair_lbl.configure(text="…")
+            self._bg(lambda: cloud.pair_create(self.cfg),
+                     lambda r: pair_lbl.configure(text=("⚠ " + str(r)) if isinstance(r, Exception)
+                                                  else f"Telefonda kiriting: {r['code']}  (15 daqiqa)"))
+        tk.Button(prow, text="Telefonni ulash", command=pair, bg="white", fg=LAZURI, relief="flat",
+                  highlightthickness=1, highlightbackground=OLTIN, font=("Segoe UI", 9), padx=10).pack(side="left")
+        pair_lbl.pack(side="left", padx=8)
+
+        # --- Yaxshi ovoz ---
+        label(d, "Yaxshi ovoz (Gemini) — ovozli xabarlar uchun, ixtiyoriy")
+        gv = tk.StringVar(value=self.cfg.get("gemini_voice_key", ""))
+        tk.Entry(d, textvariable=gv, width=44, show="•", font=("Segoe UI", 10), relief="solid", bd=1).pack(anchor="w")
 
         label(d, "Kun xulosasi")
         brief_on = tk.BooleanVar(value=self.cfg.get("brief_on", True))
@@ -766,6 +930,7 @@ class App:
 
         def save_brief():
             import re as _re
+            self.cfg["gemini_voice_key"] = gv.get().strip()
             self.cfg["brief_on"] = bool(brief_on.get())
             if _re.fullmatch(r"\d{1,2}:\d{2}", brief_time.get().strip()):
                 self.cfg["brief_time"] = brief_time.get().strip()
