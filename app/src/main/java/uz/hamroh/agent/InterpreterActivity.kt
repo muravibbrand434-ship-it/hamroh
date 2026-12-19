@@ -56,7 +56,8 @@ class InterpreterActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = T.text_DARK
+        T.init(this)
+        Ui.systemBars(this)
         tts = TextToSpeech(this, this)
         val saved = getSharedPreferences("hamroh", MODE_PRIVATE).getString("interp_lang", "zh")
         lang = langs.firstOrNull { it.code == saved } ?: langs[0]
