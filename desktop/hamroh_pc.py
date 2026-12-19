@@ -5,6 +5,7 @@ import os
 import queue
 import sys
 import threading
+import time
 import tkinter as tk
 from tkinter import ttk
 
@@ -13,6 +14,7 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import cloud  # noqa: E402
 import llm  # noqa: E402
 from agent import Agent  # noqa: E402
+import store as st  # noqa: E402
 from pc import Computer  # noqa: E402
 
 # Milliy ranglar: lojuvard, firuza, oltin, anor, Samarqand qog'ozi
@@ -62,19 +64,21 @@ class App:
         self.cfg = load_cfg()
         self.root = tk.Tk()
         self.root.title("Hamroh")
-        self.root.geometry("460x680")
-        self.root.minsize(380, 480)
+        self.root.geometry("520x740")
+        self.root.minsize(420, 560)
         self.root.configure(bg=BG)
         self.q = queue.Queue()
-        self.agent = Agent(Computer(), self)
+        self.store = st.Store(CFG_DIR)
+        self.agent = Agent(Computer(), self, self.store)
+        self.tab = "bugun"
+        self.wheel_target = None
         self.status_win = None
         self.status_lbl = None
         self._build()
         self.root.after(80, self._pump)
-        name = self.cfg.get("name", "")
-        self.add_msg(False, f"Salom{', ' + name if name else ''}! Men Hamroh — kompyuteringizdagi shaxsiy yordamchingizman. "
-                            "Nima qilay? Masalan: «Telegramni ochib Akmalga salom yoz» yoki "
-                            "«shu inglizcha xatga o'zbekcha javob tayyorla».")
+        self._load_chat()
+        self.show_tab("bugun")
+        threading.Thread(target=self._scheduler_loop, daemon=True).start()
         if not self.cfg.get("onboarded"):
             self.root.after(200, self.onboarding)
         elif not self._key():
@@ -89,7 +93,7 @@ class App:
                                                 font=("Georgia", 22, "bold"))
         self.who_id = self.header.create_text(20, 58, text="", anchor="w", fill=OLTIN_LIGHT, font=("Segoe UI", 9))
         self.hdr_buttons = []
-        for txt, cmd in (("Yangi", self.new_chat), ("Sozlamalar", self.open_settings)):
+        for txt, cmd in (("⚙ Sozlamalar", self.open_settings),):
             b = tk.Button(self.header, text=txt, command=cmd, bg=OLTIN_LIGHT, fg=LAZURI, relief="flat",
                           activebackground=OLTIN, font=("Segoe UI", 10, "bold"), padx=10, pady=3,
                           cursor="hand2", highlightthickness=1, highlightbackground=OLTIN)
@@ -99,8 +103,15 @@ class App:
         self.border.bind("<Configure>", self._draw_border)
         self._update_who()
 
-        body = tk.Frame(self.root, bg=BG)
-        body.pack(fill="both", expand=True)
+        self.content = tk.Frame(self.root, bg=BG)
+        self.content.pack(fill="both", expand=True)
+        body = tk.Frame(self.content, bg=BG)
+        self.chat_frame = body
+        top_row = tk.Frame(body, bg=BG, padx=12, pady=6)
+        top_row.pack(fill="x")
+        tk.Button(top_row, text="Yangi suhbat", command=self.new_chat, bg="white", fg=LAZURI, relief="flat",
+                  font=("Segoe UI", 9), padx=10, cursor="hand2", highlightthickness=1,
+                  highlightbackground=OLTIN).pack(side="right")
         self.chat = tk.Text(body, wrap="word", bg=BG, fg=INK, font=FONT, relief="flat",
                             padx=12, pady=12, state="disabled", cursor="arrow")
         sb = ttk.Scrollbar(body, command=self.chat.yview)
@@ -124,6 +135,8 @@ class App:
                                   relief="flat", font=("Segoe UI", 14, "bold"), width=3, cursor="hand2")
         self.send_btn.pack(side="right", padx=(6, 0), fill="y")
         self.entry.focus_set()
+        self.tabbar = tk.Frame(self.root, bg=LAZURI, padx=4, pady=4)
+        self.tabbar.pack(fill="x")
 
     def _key(self):
         p = self.cfg.get("provider", "hamroh")
@@ -183,7 +196,19 @@ class App:
             x += step
             i += 1
 
-    def add_msg(self, user, text):
+    def _load_chat(self):
+        since = self.cfg.get("chat_view_from", 0)
+        lines = [l for l in self.store.chat() if l["time"] > since][-80:]
+        if not lines:
+            name = self.cfg.get("name", "")
+            self.add_msg(False, f"Salom{', ' + name if name else ''}! Nima qilay? Masalan: «Bloknotni ochib reja yoz», "
+                                "«har kuni soat 9 da dollar kursini ayt» yoki «shu xatni tarjima qil».", save=False)
+        for l in lines:
+            self.add_msg(l["u"], l["t"], save=False)
+
+    def add_msg(self, user, text, save=True):
+        if save:
+            self.store.add_chat(user, text)
         self.chat.configure(state="normal")
         self.chat.insert("end", " " + text + " \n", "user" if user else "bot")
         self.chat.configure(state="disabled")
@@ -224,20 +249,29 @@ class App:
             self.open_settings()
             return
         self.entry.delete("1.0", "end")
-        self.add_msg(True, task)
+        self.start_task(task)
+
+    def start_task(self, task, task_id=None, prefix=""):
+        if self.tab != "suhbat":
+            self.show_tab("suhbat")
+        self.add_msg(True, prefix + task)
         self._set_status_line("O'ylayapman…")
         self.send_btn.configure(text="■", bg=ANOR)
         cfg = json.loads(json.dumps(self.cfg))
-        threading.Thread(target=self._work, args=(cfg, task), daemon=True).start()
+        threading.Thread(target=self._work, args=(cfg, task, task_id), daemon=True).start()
 
-    def _work(self, cfg, task):
-        answer = self.agent.run(cfg, task)
+    def _work(self, cfg, task, task_id=None):
+        answer = self.agent.run(cfg, task, task_id)
+        if cfg.get("token") and not self.cfg.get("token"):
+            self.cfg["token"] = cfg["token"]
         self.q.put(("done", answer))
 
     def new_chat(self):
         if self.agent.running:
             return
         self.agent.clear()
+        self.cfg["chat_view_from"] = time.time()
+        save_cfg(self.cfg)
         self.chat.configure(state="normal")
         self.chat.delete("1.0", "end")
         self.chat.configure(state="disabled")
@@ -272,6 +306,7 @@ class App:
                     self._hide_status_win()
                     self.add_msg(False, val)
                     self.send_btn.configure(text="➤", bg=FIRUZA)
+                    self._render_tabbar()
                 elif kind == "hide":
                     self.root.iconify()
                 elif kind == "show":
@@ -279,6 +314,10 @@ class App:
                     self.root.lift()
                     self.root.attributes("-topmost", True)
                     self.root.after(400, lambda: self.root.attributes("-topmost", False))
+                elif kind == "sched":
+                    self._run_scheduled(val)
+                elif kind == "brief":
+                    self.make_brief(auto=True)
                 elif kind == "who":
                     self.header.itemconfigure(self.who_id, text=val)
                 elif kind == "call":
@@ -338,6 +377,244 @@ class App:
         d.geometry(f"+{(sw - d.winfo_width()) // 2}+{(sh - d.winfo_height()) // 3}")
         d.lift()
         d.focus_force()
+
+
+    # ================= Bo'limlar (Claude Duet uslubida) =================
+    TABS = [("bugun", "Bugun"), ("suhbat", "Suhbat"), ("vazifalar", "Vazifalar"), ("xotira", "Xotira")]
+
+    def _render_tabbar(self):
+        for c in self.tabbar.winfo_children():
+            c.destroy()
+        waiting = sum(1 for t in self.store.tasks() if t["status"] == st.WAITING)
+        for key, label in self.TABS:
+            active = key == self.tab
+            text = ("★ " if active else "☆ ") + label + (f" ({waiting})" if key == "vazifalar" and waiting else "")
+            tk.Button(self.tabbar, text=text, command=lambda k=key: self.show_tab(k), relief="flat", cursor="hand2",
+                      bg="#22507A" if active else LAZURI, fg="white" if active else OLTIN_LIGHT,
+                      activebackground="#22507A", activeforeground="white",
+                      font=("Segoe UI", 10, "bold" if active else "normal"), pady=6
+                      ).pack(side="left", fill="x", expand=True, padx=2)
+
+    def show_tab(self, key):
+        self.tab = key
+        self._render_tabbar()
+        for c in self.content.winfo_children():
+            c.pack_forget()
+            if c is not self.chat_frame:
+                c.destroy()
+        if key == "suhbat":
+            self.chat_frame.pack(fill="both", expand=True)
+            self.chat.see("end")
+            return
+        outer, inner = self._scroll_page()
+        {"bugun": self._tab_today, "vazifalar": self._tab_tasks, "xotira": self._tab_memory}[key](inner)
+        outer.pack(fill="both", expand=True)
+
+    def _scroll_page(self):
+        outer = tk.Frame(self.content, bg=BG)
+        canvas = tk.Canvas(outer, bg=BG, highlightthickness=0)
+        sb = ttk.Scrollbar(outer, command=canvas.yview)
+        inner = tk.Frame(canvas, bg=BG, padx=16, pady=12)
+        win = canvas.create_window(0, 0, window=inner, anchor="nw")
+        inner.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfigure(win, width=e.width))
+        canvas.configure(yscrollcommand=sb.set)
+        sb.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+        canvas.bind_all("<MouseWheel>", lambda e: canvas.yview_scroll(int(-e.delta / 120), "units")
+                        if canvas.winfo_exists() else None)
+        return outer, inner
+
+    def _h(self, parent, title, sub=None):
+        tk.Label(parent, text=title, bg=BG, fg=LAZURI, font=("Georgia", 14, "bold")).pack(anchor="w", pady=(14, 2))
+        if sub:
+            tk.Label(parent, text=sub, bg=BG, fg=SIYOH_SOFT, font=("Segoe UI", 9), wraplength=440,
+                     justify="left").pack(anchor="w")
+
+    def _card(self, parent, accent=OLTIN_LIGHT):
+        c = tk.Frame(parent, bg="white", padx=14, pady=10, highlightthickness=1, highlightbackground=accent)
+        c.pack(fill="x", pady=(8, 0))
+        return c
+
+    def _lbl(self, parent, text, size=10, color=INK, bold=False):
+        l = tk.Label(parent, text=text, bg=parent["bg"], fg=color, font=("Segoe UI", size, "bold" if bold else "normal"),
+                     wraplength=430, justify="left", anchor="w")
+        l.pack(anchor="w", fill="x")
+        return l
+
+    def _btn(self, parent, text, cmd, primary=True):
+        b = tk.Button(parent, text=text, command=cmd, relief="flat", cursor="hand2", padx=12, pady=3,
+                      bg=LAZURI if primary else "white", fg="white" if primary else LAZURI,
+                      font=("Segoe UI", 9, "bold" if primary else "normal"),
+                      highlightthickness=0 if primary else 1, highlightbackground=OLTIN)
+        b.pack(side="left", padx=(0, 8), pady=(8, 0))
+        return b
+
+    def _tab_today(self, p):
+        h = time.localtime().tm_hour
+        g = "Xayrli tong" if 5 <= h <= 10 else "Xayrli kun" if h <= 16 else "Xayrli kech" if h <= 22 else "Xayrli tun"
+        name = self.cfg.get("name", "")
+        tk.Label(p, text=f"{g}{', ' + name if name else ''}", bg=BG, fg=INK, font=("Georgia", 20, "bold")).pack(anchor="w")
+        tk.Label(p, text=time.strftime("%d.%m.%Y, %A"), bg=BG, fg=SIYOH_SOFT, font=("Segoe UI", 10)).pack(anchor="w")
+
+        self._h(p, "☀ Kun xulosasi")
+        c = self._card(p, OLTIN)
+        brief = self.cfg.get("last_brief", "")
+        body = self._lbl(c, brief or f"Har kuni soat {self.cfg.get('brief_time', '08:00')} da kun xulosasini tayyorlayman: "
+                                     "vazifalar, rejalar va eslatmalar.", 11)
+        if self.cfg.get("last_brief_at"):
+            self._lbl(c, "Tayyorlandi: " + st.fmt(self.cfg["last_brief_at"]), 8, SIYOH_SOFT)
+        row = tk.Frame(c, bg="white")
+        row.pack(anchor="w")
+
+        def now():
+            body.configure(text="Tayyorlanmoqda…")
+            self.make_brief(auto=False)
+        self._btn(row, "Yangilash" if brief else "Hozir tayyorla", now)
+
+        waiting = [t for t in self.store.tasks() if t["status"] == st.WAITING][-10:][::-1]
+        self._h(p, "Sizni kutmoqda", None if waiting else "Hozircha hech narsa yo'q — hammasi joyida ✓")
+        for t in waiting:
+            c = self._card(p, ANOR)
+            self._lbl(c, t["title"], 11, bold=True)
+            row = tk.Frame(c, bg="white")
+            row.pack(anchor="w")
+            self._btn(row, "Bajar", lambda t=t: self.start_task(t["prompt"], t["id"]))
+            self._btn(row, "Kerak emas", lambda t=t: (self.store.update_task(t["id"], status=st.DONE,
+                                                                             result="Kerak emas"), self.show_tab("bugun")), False)
+
+        sched = sorted([t for t in self.store.tasks() if t["status"] == st.SCHEDULED], key=lambda t: t.get("next_at", 0))[:8]
+        self._h(p, "Rejalashtirilgan", None if sched else "Masalan: «Har kuni soat 9 da dollar kursini aytib tur»")
+        for t in sched:
+            c = self._card(p)
+            self._lbl(c, f"{st.fmt(t['next_at'], '%H:%M')}  ·  {t['title']}" + ("  · har kuni" if t.get("repeat") == "daily" else ""), 10)
+
+    def _tab_tasks(self, p):
+        tasks = self.store.tasks()
+        if not tasks:
+            self._h(p, "Vazifalar", "Hali vazifa yo'q. Hamroh'ga buyruq bering — shu yerda ko'rinadi.")
+        colors = {st.WAITING: ANOR, st.ACTIVE: FIRUZA, st.SCHEDULED: OLTIN, st.DONE: "#2E7D4F", st.FAILED: SIYOH_SOFT}
+        for status, label in ((st.ACTIVE, "Bajarilmoqda"), (st.WAITING, "Sizni kutmoqda"),
+                              (st.SCHEDULED, "Rejalashtirilgan"), (st.DONE, "Bajarildi")):
+            items = [t for t in tasks if t["status"] == status or (status == st.DONE and t["status"] == st.FAILED)]
+            if not items:
+                continue
+            items = sorted(items, key=lambda t: t.get("next_at", 0)) if status == st.SCHEDULED else items[::-1]
+            self._h(p, f"{label} ({len(items)})")
+            for t in items[:20 if status == st.DONE else 50]:
+                c = self._card(p, ANOR if status == st.WAITING else OLTIN_LIGHT)
+                top = tk.Frame(c, bg="white")
+                top.pack(anchor="w", fill="x")
+                tk.Label(top, text=" " + t["status"] + " ", bg=colors.get(t["status"], SIYOH_SOFT), fg="white",
+                         font=("Segoe UI", 8, "bold")).pack(side="left")
+                when = st.fmt(t["next_at"]) if status == st.SCHEDULED and t.get("next_at") else st.fmt(t["created"])
+                tk.Label(top, text="  " + when + ("  · har kuni" if t.get("repeat") == "daily" else ""), bg="white",
+                         fg=SIYOH_SOFT, font=("Segoe UI", 8)).pack(side="left")
+                self._lbl(c, t["title"], 10, bold=True)
+                if t.get("result"):
+                    self._lbl(c, t["result"][:300], 9, SIYOH_SOFT)
+                row = tk.Frame(c, bg="white")
+                row.pack(anchor="w")
+                if status == st.WAITING:
+                    self._btn(row, "Bajar", lambda t=t: self.start_task(t["prompt"], t["id"]))
+                if status == st.DONE:
+                    self._btn(row, "Qayta", lambda t=t: self.start_task(t["prompt"]), False)
+                self._btn(row, "O'chirish", lambda t=t: (self.store.remove_task(t["id"]), self.show_tab("vazifalar")), False)
+
+    def _tab_memory(self, p):
+        self._h(p, "Xotira", "Hamroh siz haqingizda eslab qolganlari. Keraksizini o'chirib tashlang.")
+        c = self._card(p, OLTIN)
+        v = tk.StringVar()
+        e = tk.Entry(c, textvariable=v, font=FONT, relief="solid", bd=1)
+        e.pack(fill="x", ipady=4)
+
+        def add(*_):
+            if v.get().strip():
+                self.store.add_fact(v.get())
+                self.show_tab("xotira")
+        e.bind("<Return>", add)
+        row = tk.Frame(c, bg="white")
+        row.pack(anchor="w")
+        self._btn(row, "Eslab qol", add)
+        facts = self.store.facts()[::-1]
+        if not facts:
+            self._lbl(p, "Hali hech narsa yo'q. Suhbatda «buni eslab qol» desangiz, shu yerda paydo bo'ladi.", 9, SIYOH_SOFT)
+        for f in facts:
+            c = self._card(p)
+            row = tk.Frame(c, bg="white")
+            row.pack(fill="x")
+            tk.Label(row, text="✦  " + f["text"], bg="white", fg=INK, font=("Segoe UI", 10), wraplength=400,
+                     justify="left", anchor="w").pack(side="left", fill="x", expand=True)
+            tk.Button(row, text="✕", command=lambda f=f: (self.store.remove_fact(f["id"]), self.show_tab("xotira")),
+                      relief="flat", bg="white", fg=ANOR, cursor="hand2", font=("Segoe UI", 10, "bold")).pack(side="right")
+
+    # ================= Kun xulosasi va jadval =================
+    def make_brief(self, auto=False):
+        if not self._key():
+            return
+        cfg = json.loads(json.dumps(self.cfg))
+        name = cfg.get("name") or "foydalanuvchi"
+        lang = {"uz": "o'zbek (lotin yozuvida)", "ru": "rus", "en": "ingliz"}.get(cfg.get("lang", "uz"), "o'zbek")
+        prompt = (f"Bugun: {time.strftime('%d.%m.%Y, %A')}. {name} uchun KUN XULOSASI tayyorla. Til: {lang}.\n\n"
+                  f"Vazifalar:\n{self.store.tasks_text()}\n\nFoydalanuvchi haqida:\n{self.store.facts_text()}\n\n"
+                  "Qoidalar: ismi bilan salomlash. Keyin 3-5 ta qisqa qator «•» bilan: bugungi rejalar, kutayotgan ishlar, "
+                  "foydali eslatma. Oxirida: «Nimadan boshlaymiz?» Faqat matn.")
+
+        def work():
+            msgs = [{"role": "user", "text": prompt}]
+            sys_ = "Sen Hamroh — shaxsiy yordamchisan. Qisqa, iliq va aniq yozasan."
+            if cfg.get("provider", "hamroh") == "hamroh":
+                return cloud.chat(cfg, sys_, msgs)
+            p = cfg["provider"]
+            return llm.complete(p, cfg.get("keys", {}).get(p, ""), cfg.get("models", {}).get(p) or llm.DEFAULT_MODELS[p],
+                                sys_, msgs)
+
+        def done(r):
+            text = ("⚠ " + str(r)) if isinstance(r, Exception) else r.strip()
+            if not isinstance(r, Exception):
+                self.cfg["last_brief"] = text
+                self.cfg["last_brief_at"] = time.time()
+                save_cfg(self.cfg)
+                self.store.add_chat(False, "☀ Kun xulosasi\n" + text)
+                if auto:
+                    self.show_main()
+                    self._show_status_win("Kun xulosasi tayyor ☀")
+                    self.root.after(6000, self._hide_status_win)
+            if self.tab == "bugun":
+                self.show_tab("bugun")
+        self._bg(work, done)
+
+    def _scheduler_loop(self):
+        while True:
+            time.sleep(20)
+            try:
+                now = time.time()
+                for t in self.store.tasks():
+                    if t["status"] == st.SCHEDULED and t.get("next_at") and t["next_at"] <= now:
+                        self.q.put(("sched", t["id"]))
+                if self.cfg.get("brief_on", True) and self._key():
+                    try:
+                        hh, mm = map(int, self.cfg.get("brief_time", "08:00").split(":"))
+                        lt = time.localtime(now)
+                        today_at = time.mktime((lt.tm_year, lt.tm_mon, lt.tm_mday, hh, mm, 0, 0, 0, -1))
+                    except Exception:
+                        today_at = None
+                    if today_at and today_at <= now < today_at + 6 * 3600:
+                        if self.cfg.get("last_brief_at", 0) < today_at:
+                            self.q.put(("brief", None))
+                            self.cfg["last_brief_at"] = now  # qayta-qayta yubormaslik uchun
+            except Exception:
+                pass
+
+    def _run_scheduled(self, tid):
+        t = self.store.task(tid)
+        if not t or t["status"] != st.SCHEDULED or self.agent.running:
+            return
+        if t.get("repeat") == "daily":
+            nxt = st.parse_time(st.fmt(t["next_at"], "%H:%M"))
+            self.store.update_task(tid, next_at=nxt)
+        self.show_main()
+        self.start_task(t["prompt"], tid, prefix="⏰ ")
 
     # ---------- Fon ishi (tarmoq) ----------
     def _bg(self, work, done):
@@ -477,6 +754,26 @@ class App:
             save_cfg(self.cfg)
             self._update_who()
             d.destroy()
+
+        label(d, "Kun xulosasi")
+        brief_on = tk.BooleanVar(value=self.cfg.get("brief_on", True))
+        brow = tk.Frame(d, bg="white")
+        brow.pack(anchor="w")
+        tk.Checkbutton(brow, text="Har kuni soat", variable=brief_on, bg="white", font=FONT).pack(side="left")
+        brief_time = tk.StringVar(value=self.cfg.get("brief_time", "08:00"))
+        tk.Entry(brow, textvariable=brief_time, width=6, font=FONT, relief="solid", bd=1).pack(side="left", padx=6)
+        tk.Label(brow, text="da xulosa tayyorlash", bg="white", font=FONT).pack(side="left")
+
+        def save_brief():
+            import re as _re
+            self.cfg["brief_on"] = bool(brief_on.get())
+            if _re.fullmatch(r"\d{1,2}:\d{2}", brief_time.get().strip()):
+                self.cfg["brief_time"] = brief_time.get().strip()
+        _orig_save = save
+
+        def save():  # noqa: F811
+            save_brief()
+            _orig_save()
 
         tk.Button(d, text="Saqlash", command=save, bg=LAZURI, fg="white", relief="flat",
                   font=("Segoe UI", 11, "bold"), pady=6, cursor="hand2").pack(fill="x", pady=(18, 6))

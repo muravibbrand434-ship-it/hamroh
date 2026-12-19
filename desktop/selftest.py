@@ -50,6 +50,19 @@ result = {}
 
 def check():
     result["text"] = app.chat.get("1.0", "end")
+    app.store.add_fact("Test fakt")
+    app.store.add_task("Kursni ayt", "Kursni ayt", "rejalashtirilgan", time.time() + 3600, "daily")
+    app.store.add_task("Akmal javob kutyapti", "Javob yoz", "sizni kutmoqda")
+    for t in ("bugun", "vazifalar", "xotira", "suhbat", "bugun"):
+        app.show_tab(t)
+        app.root.update()
+    result["tabs"] = True
+    app.make_brief(auto=False)
+    app.root.after(2500, after_brief)
+
+
+def after_brief():
+    result["brief"] = app.cfg.get("last_brief", "")
     app.onboarding()  # tanishuv oynasi chizilishini tekshirish
     app.root.after(800, app.root.destroy)
 
@@ -57,4 +70,7 @@ def check():
 app.root.after(4000, check)
 app.run()
 assert "OK gemini" in result["text"], result
+assert result.get("tabs"), result
+assert "OK gemini" in result.get("brief", ""), result
+print("vazifalar:", [(t["title"], t["status"]) for t in app.store.tasks()])
 print("SELFTEST OK")
