@@ -1,0 +1,678 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="Hamroh">
+<meta name="theme-color" content="#F5EDE3" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#17110D" media="(prefers-color-scheme: dark)">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<title>Hamroh</title>
+<style>
+@font-face{font-family:J;src:url(fonts/jakarta_regular.ttf);font-weight:400;font-display:swap}
+@font-face{font-family:J;src:url(fonts/jakarta_medium.ttf);font-weight:500;font-display:swap}
+@font-face{font-family:J;src:url(fonts/jakarta_semibold.ttf);font-weight:600;font-display:swap}
+@font-face{font-family:J;src:url(fonts/jakarta_bold.ttf);font-weight:700;font-display:swap}
+:root{--bg:#F5EDE3;--sf:#FFFCF7;--s2:#EFE4D6;--bd:#E6D7C6;--tx:#2B1E16;--t2:#7A6656;--g1:#6F4E37;--g2:#A47148;--ac:#8C5A3C;--as:#F1E2D0;--dn:#B4442F;--ok:#5E7A3A;--glow:rgba(192,133,82,.22)}
+@media (prefers-color-scheme:dark){:root{--bg:#17110D;--sf:#221A14;--s2:#2C221B;--bd:#3A2E25;--tx:#F5EDE3;--t2:#B8A595;--g1:#8C5A3C;--g2:#C08552;--ac:#D9B99B;--as:#2E2219;--dn:#E57A62;--ok:#A3B86B;--glow:rgba(192,133,82,.25)}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--tx);font:16px/1.45 J,-apple-system,system-ui,sans-serif;-webkit-text-size-adjust:100%}
+body{overscroll-behavior:none}
+button,input,textarea,select{font:inherit;color:inherit}
+button{border:0;background:none;cursor:pointer;padding:0}
+svg{display:block;flex:none}
+#app{height:100%;display:flex;flex-direction:column;position:relative;overflow:hidden;max-width:560px;margin:0 auto}
+#app::before{content:"";position:absolute;top:-140px;left:-80px;width:440px;height:340px;background:radial-gradient(closest-side,var(--glow),transparent);pointer-events:none}
+.top{display:flex;align-items:center;gap:10px;padding:calc(env(safe-area-inset-top) + 10px) 8px 6px 18px;position:relative}
+.orb{border-radius:50%;flex:none;background:radial-gradient(circle at 32% 30%,rgba(255,255,255,.55),transparent 55%),conic-gradient(from 200deg,#3B2A20,#8C5A3C,#D9B99B,#C08552,#3B2A20);box-shadow:0 0 16px rgba(160,110,70,.45)}
+.orb.think{animation:spin 2.4s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.orb.think{animation:none}}
+.ttl{flex:1;min-width:0}.ttl b{font-size:19px;display:block}.ttl small{color:var(--t2);font-size:12px;display:flex;align-items:center;gap:6px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.ib{width:44px;height:44px;border-radius:50%;display:grid;place-items:center}
+.ib:active,.tap:active{opacity:.6}
+main{flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 18px 16px;position:relative}
+.hi{font-size:27px;font-weight:700;letter-spacing:-.3px;margin:8px 0 0}
+.hs{color:var(--t2);font-size:14px;margin-top:2px}
+.hero{margin-top:16px;border-radius:26px;padding:18px;color:#fff;background:linear-gradient(135deg,#3B2A20,#6F4E37 55%,#B07A4F);box-shadow:0 14px 30px rgba(60,35,20,.28)}
+.badge{display:inline-flex;gap:6px;align-items:center;background:rgba(255,255,255,.18);padding:5px 11px;border-radius:99px;font-size:12px;font-weight:600}
+.hero p{font-size:16px;font-weight:600;line-height:1.45;margin:10px 0 0;white-space:pre-line}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}
+.chip{height:40px;padding:0 16px;border-radius:99px;font-weight:600;font-size:14px;background:rgba(255,255,255,.18);color:#fff}
+.chip.w{background:rgba(255,255,255,.95);color:#6F4E37}
+.sec{display:flex;justify-content:space-between;align-items:center;margin:22px 0 10px}.sec b{font-size:16px}
+.cnt{background:var(--ac);color:#fff;border-radius:99px;padding:1px 9px;font-size:12px;font-weight:700}.cnt.r{background:var(--dn)}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.q{background:var(--sf);border:1px solid var(--bd);border-radius:20px;padding:12px 10px;text-align:left;min-height:96px}
+.qi{width:42px;height:42px;border-radius:14px;display:grid;place-items:center;box-shadow:0 6px 14px rgba(60,35,20,.18)}
+.ql{font-size:12.5px;font-weight:600;line-height:1.25;margin-top:9px}
+.card{background:var(--sf);border:1px solid var(--bd);border-radius:20px;padding:14px 16px}
+.lc{display:flex;align-items:center;gap:12px;background:var(--sf);border:1px solid var(--bd);border-radius:20px;padding:12px 10px 12px 14px;margin-top:8px}
+.lc .tx{flex:1;min-width:0}.lc b{font-size:14.5px;font-weight:600;display:block;overflow-wrap:anywhere}.lc small{font-size:12.5px;color:var(--t2);display:block;white-space:pre-line}
+.tile{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;background:var(--as)}
+.btn{height:48px;padding:0 20px;border-radius:16px;font-weight:600;font-size:15px;display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.pri{background:linear-gradient(135deg,var(--g1),var(--g2));color:#fff}
+.sec2{background:var(--sf);border:1px solid var(--bd)}
+.ghost{color:var(--tx)}
+.full{width:100%;display:flex}
+.row{display:flex;gap:8px;margin-top:10px}
+.h1{font-size:25px;font-weight:700;margin:8px 0 0}
+.muted{color:var(--t2);font-size:14px}
+.bar{display:flex;gap:10px;align-items:flex-end;padding:8px 14px;position:relative}
+.in{flex:1;min-height:54px;border-radius:27px;background:var(--sf);border:1px solid var(--bd);display:flex;align-items:flex-end;padding:0 6px 0 4px}
+.in textarea{flex:1;border:0;background:none;outline:none;resize:none;padding:15px 8px 15px 12px;max-height:130px;font-size:16px;line-height:1.4}
+.in .ib{width:42px;height:42px;margin-bottom:6px}
+.send{width:54px;height:54px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--g1),var(--g2));box-shadow:0 8px 20px rgba(111,78,55,.4)}
+.send.stop{background:var(--dn)}
+.send.live{animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{box-shadow:0 0 0 10px rgba(192,133,82,.25)}}
+nav{margin:2px 14px calc(env(safe-area-inset-bottom) + 10px);display:flex;gap:4px;background:var(--sf);border:1px solid var(--bd);border-radius:30px;padding:6px}
+nav button{flex:1;height:48px;border-radius:24px;display:flex;align-items:center;justify-content:center;gap:6px;color:var(--t2);position:relative}
+nav button.on{flex:1.6;background:linear-gradient(135deg,var(--g1),var(--g2));color:#fff;font-weight:600;font-size:13.5px}
+nav .nb{position:absolute;top:6px;right:calc(50% - 20px);background:var(--dn);color:#fff;font-size:10px;font-weight:700;border-radius:99px;padding:0 5px;line-height:15px}
+.msgs{display:flex;flex-direction:column;gap:8px;padding-top:4px}
+.b{padding:11px 15px;border-radius:20px;font-size:15.5px;line-height:1.45;max-width:84%;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text;-webkit-user-select:text}
+.u{align-self:flex-end;color:#fff;background:linear-gradient(135deg,var(--g1),var(--g2));border-bottom-right-radius:7px}
+.ai{display:flex;gap:8px;align-items:flex-end}
+.a{background:var(--sf);border:1px solid var(--bd);border-bottom-left-radius:7px}
+.b img{max-width:100%;border-radius:12px;display:block;margin-bottom:6px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0 0 34px}
+.acts button{height:36px;padding:0 13px;border-radius:99px;border:1px solid var(--bd);background:var(--sf);font-size:13px;font-weight:600}
+.typing{display:flex;gap:5px;padding:14px 16px}.typing i{width:7px;height:7px;border-radius:50%;background:var(--ac);animation:bl 1s infinite}.typing i:nth-child(2){animation-delay:.15s}.typing i:nth-child(3){animation-delay:.3s}
+@keyframes bl{50%{opacity:.25}}
+.field{width:100%;border:1px solid var(--bd);background:var(--sf);border-radius:14px;padding:14px 16px;font-size:16px;outline:none}
+.field:focus{border-color:var(--ac)}
+.lab{font-size:13px;color:var(--t2);font-weight:600;margin:18px 0 8px;display:block}
+.opt{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:var(--sf);border:1px solid var(--bd);border-radius:16px;padding:14px;margin-top:8px}
+.opt.on{border:2px solid var(--ac);background:var(--as);padding:13px}
+.opt b{display:block;font-size:15px;font-weight:600}.opt small{color:var(--t2);font-size:13px}
+.sheet{position:absolute;inset:0;background:var(--bg);z-index:20;display:flex;flex-direction:column;animation:up .22s ease-out}
+@keyframes up{from{transform:translateY(24px);opacity:0}}
+.sheet header{display:flex;align-items:center;gap:6px;padding:calc(env(safe-area-inset-top) + 8px) 12px 4px 8px}
+.sheet header b{font-size:21px}
+.sheet .body{flex:1;overflow-y:auto;padding:4px 20px calc(env(safe-area-inset-bottom) + 24px)}
+.prog{height:4px;background:var(--s2);border-radius:2px;margin:calc(env(safe-area-inset-top) + 18px) 24px 0}.prog i{display:block;height:4px;border-radius:2px;background:var(--ac);transition:width .3s}
+.ob{padding:32px 24px;flex:1;overflow-y:auto}
+.ob h2{font-size:28px;margin:22px 0 6px;line-height:1.15}
+.note{display:flex;gap:10px;align-items:flex-start;background:var(--as);border-radius:16px;padding:12px 14px;font-size:13.5px;margin-top:12px}
+.tr{display:flex;gap:10px;padding:10px 14px calc(env(safe-area-inset-bottom) + 14px)}
+.tr button{flex:1;height:92px;border-radius:24px;color:#fff;font-weight:700;font-size:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px}
+.langs{display:flex;gap:8px;overflow-x:auto;padding:6px 16px 4px;scrollbar-width:none}.langs::-webkit-scrollbar{display:none}
+.langs button{flex:none;height:40px;padding:0 16px;border-radius:99px;border:1px solid var(--bd);background:var(--sf);font-weight:500;font-size:14px}
+.langs button.on{background:var(--tx);color:var(--bg);border-color:var(--tx);font-weight:600}
+.tb{border-radius:20px;padding:12px 16px;margin-top:10px;background:var(--sf);border:1px solid var(--bd)}
+.tb.them{background:var(--as);border:0}
+.tb small{font-size:12px;font-weight:700;color:var(--t2)}.tb.them small{color:var(--ac)}
+.tb .big{font-size:21px;font-weight:600;margin-top:4px;user-select:text;-webkit-user-select:text}
+.tb .sub{color:var(--t2);font-size:15px;margin-top:4px}
+.toast{position:absolute;left:50%;bottom:calc(env(safe-area-inset-bottom) + 150px);transform:translateX(-50%);background:var(--tx);color:var(--bg);padding:11px 16px;border-radius:14px;font-size:14px;z-index:50;max-width:86%;text-align:center}
+.stat{display:flex;gap:10px}.stat>div{flex:1}.stat small{color:var(--t2);font-size:12px}.stat b{font-size:18px;display:block}
+.hidden{display:none!important}
+@media (min-width:700px){body{background:var(--s2)}#app{background:var(--bg);margin:18px auto;height:calc(100% - 36px);border-radius:32px;border:1px solid var(--bd);box-shadow:0 20px 60px rgba(60,35,20,.18)}.grid{grid-template-columns:repeat(3,1fr)}}
+.sw{position:relative;width:51px;height:31px;flex:none}.sw input{opacity:0;width:0;height:0}.sw span{position:absolute;inset:0;border-radius:99px;background:var(--s2);transition:.2s}.sw span::after{content:"";position:absolute;left:2px;top:2px;width:27px;height:27px;border-radius:50%;background:#fff;box-shadow:0 2px 4px rgba(0,0,0,.2);transition:.2s}.sw input:checked+span{background:var(--ac)}.sw input:checked+span::after{transform:translateX(20px)}
+.setrow{display:flex;align-items:center;gap:12px;padding:12px 0;border-bottom:1px solid var(--bd)}.setrow:last-child{border:0}.setrow div{flex:1}.setrow small{display:block;color:var(--t2);font-size:12.5px}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<input type="file" id="pic" accept="image/*" class="hidden">
+<script>
+"use strict";
+const ICONS = __ICONS__;
+const ic = (n, c = "currentColor", s = 22) => `<svg width="${s}" height="${s}" viewBox="0 0 256 256" fill="${c}" aria-hidden="true">${(ICONS[n] || []).map(d => `<path d="${d}"/>`).join("")}</svg>`;
+const orb = (s, think) => `<div class="orb${think ? " think" : ""}" style="width:${s}px;height:${s}px"></div>`;
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const TILES = [["#6F4E37", "#A47148"], ["#8C6A4F", "#C9A27E"], ["#C08552", "#E0A96D"], ["#7A8450", "#A3A86B"], ["#9C5B4A", "#C88A6E"], ["#B7814A", "#DDB27C"]];
+const SERVER_INFO = "https://raw.githubusercontent.com/muravibbrand434-ship-it/hamroh/main/server.json";
+const MODELS = { claude: "claude-sonnet-5-5", gemini: "gemini-2.5-flash", openai: "gpt-4o" };
+const PROVIDERS = { hamroh: "Hamroh Pro (kalitsiz)", gemini: "Google Gemini", claude: "Claude", openai: "ChatGPT" };
+const KEY_HELP = { gemini: "aistudio.google.com → Get API key", claude: "console.anthropic.com → API Keys", openai: "platform.openai.com → API keys" };
+
+// ---------------- Saqlash ----------------
+const DEF = { name: "", lang: "uz", provider: "hamroh", keys: {}, models: {}, token: "", server: "", onboarded: false, speak: true,
+  facts: [], tasks: [], chat: [], sales: [], debts: [], brief: "", briefAt: 0, chatFrom: 0 };
+let S;
+try { S = Object.assign({}, DEF, JSON.parse(localStorage.getItem("hamroh") || "{}")); } catch (e) { S = Object.assign({}, DEF); }
+const save = () => { try { localStorage.setItem("hamroh", JSON.stringify(S)); } catch (e) { toast("Xotira to'ldi"); } };
+const id = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+const OY = ["yanvar", "fevral", "mart", "aprel", "may", "iyun", "iyul", "avgust", "sentabr", "oktabr", "noyabr", "dekabr"];
+const p2 = n => String(n).padStart(2, "0");
+// o.month === "long" → «19 dekabr»; faqat soat → «08:00»; aks holda «19.12 08:00»
+const fmt = (t, o) => { const d = new Date(t); const hm = p2(d.getHours()) + ":" + p2(d.getMinutes());
+  if (o && o.month === "long") return d.getDate() + " " + OY[d.getMonth()];
+  if (o && o.hour && !o.day) return hm;
+  return p2(d.getDate()) + "." + p2(d.getMonth() + 1) + " " + hm; };
+const money = n => (Math.round(n) || 0).toLocaleString("ru-RU").replace(/,/g, " ") + " so'm";
+const startOfDay = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d.getTime(); };
+
+let tab = "bugun", busy = false, pendingImage = null;
+
+function toast(t, ms = 2600) {
+  const el = document.createElement("div"); el.className = "toast"; el.textContent = t; $("#app").appendChild(el);
+  setTimeout(() => el.remove(), ms);
+}
+
+// ---------------- AI ----------------
+async function serverUrl(refresh) {
+  if (S.server && !refresh) return S.server;
+  try {
+    const r = await fetch(SERVER_INFO + "?t=" + Date.now(), { cache: "no-store" });
+    const u = ((await r.json()).url || "").trim().replace(/\/$/, "");
+    if (u) { S.server = u; save(); return u; }
+  } catch (e) {}
+  return S.server;
+}
+async function call(path, body, token) {
+  let base = await serverUrl(false);
+  if (!base) base = await serverUrl(true);
+  if (!base) throw new Error("Server manzili topilmadi. Sozlamalarda kiriting.");
+  const go = async b => {
+    const r = await fetch(b + path, { method: body ? "POST" : "GET", headers: Object.assign({ "Content-Type": "application/json" }, token ? { "X-Hamroh-Token": token } : {}), body: body ? JSON.stringify(body) : undefined });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || "Server xatosi (" + r.status + ")");
+    return j;
+  };
+  try { return await go(base); } catch (e) {
+    if (e instanceof TypeError) {
+      const fresh = await serverUrl(true);
+      if (fresh && fresh !== base) return go(fresh);
+      throw new Error("Serverga ulanib bo'lmadi. Internetni tekshiring yoki birozdan keyin urinib ko'ring.");
+    }
+    throw e;
+  }
+}
+const cloud = {
+  register: async (ref = "") => { const r = await call("/v1/register", { name: S.name, platform: IOS ? "iphone-web" : "web", ref }); S.token = r.token; S.provider = "hamroh"; save(); return r; },
+  activate: async code => { if (!S.token) await cloud.register(); return call("/v1/activate", { token: S.token, code: code.trim() }); },
+  me: () => call("/v1/me", null, S.token),
+};
+
+async function llm(system, msgs, image) {
+  const p = S.provider;
+  if (p === "hamroh") {
+    if (!S.token) await cloud.register();
+    const body = { token: S.token, system, msgs };
+    if (image) body.image = image;
+    return (await call("/v1/chat", body)).text || "";
+  }
+  const key = (S.keys[p] || "").trim();
+  if (!key) throw new Error("AI kaliti kiritilmagan. Sozlamalarni oching.");
+  const model = S.models[p] || MODELS[p];
+  const post = async (url, headers, body) => {
+    const r = await fetch(url, { method: "POST", headers: Object.assign({ "Content-Type": "application/json" }, headers), body: JSON.stringify(body) });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error((j.error && (j.error.message || j.error)) || ("AI xatosi " + r.status));
+    return j;
+  };
+  if (p === "gemini") {
+    const contents = msgs.map((m, i) => ({ role: m.role === "assistant" ? "model" : "user", parts: [{ text: m.text }].concat(i === msgs.length - 1 && image ? [{ inline_data: { mime_type: "image/jpeg", data: image } }] : []) }));
+    const j = await post(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, { "x-goog-api-key": key }, { systemInstruction: { parts: [{ text: system }] }, contents });
+    return (j.candidates?.[0]?.content?.parts || []).map(x => x.text || "").join("");
+  }
+  if (p === "claude") {
+    const messages = msgs.map((m, i) => ({ role: m.role, content: [{ type: "text", text: m.text }].concat(i === msgs.length - 1 && image ? [{ type: "image", source: { type: "base64", media_type: "image/jpeg", data: image } }] : []) }));
+    const j = await post("https://api.anthropic.com/v1/messages", { "x-api-key": key, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" }, { model, max_tokens: 1500, system, messages });
+    return (j.content || []).filter(x => x.type === "text").map(x => x.text).join("");
+  }
+  const arr = [{ role: "system", content: system }].concat(msgs.map((m, i) => ({ role: m.role, content: i === msgs.length - 1 && image ? [{ type: "text", text: m.text }, { type: "image_url", image_url: { url: "data:image/jpeg;base64," + image } }] : m.text })));
+  const j = await post("https://api.openai.com/v1/chat/completions", { Authorization: "Bearer " + key }, { model, messages: arr });
+  return j.choices?.[0]?.message?.content || "";
+}
+function parseJson(t) {
+  if (!t) return null;
+  let s = t.trim().replace(/^```(json)?/i, "").replace(/```$/, "").trim();
+  const a = s.indexOf("{"), b = s.lastIndexOf("}");
+  if (a < 0 || b < a) return null;
+  try { return JSON.parse(s.slice(a, b + 1)); } catch (e) { return null; }
+}
+const LANG_NAME = { uz: "o'zbek tilida (lotin yozuvi)", ru: "rus tilida", en: "ingliz tilida" };
+
+function systemPrompt() {
+  const now = new Date();
+  const facts = S.facts.slice(-40).map(f => "- " + f.text).join("\n") || "(hali yo'q)";
+  const open = S.tasks.filter(t => !t.done).slice(-20).map(t => `- ${t.title}${t.at ? " (" + fmt(t.at) + ")" : ""}`).join("\n") || "(yo'q)";
+  return `Sen Hamroh — foydalanuvchining shaxsiy yordamchisisan. Bu veb-ilova (${IOS ? "iPhone" : "telefon yoki kompyuter"}): sen qurilmani o'zing boshqara olmaysan, lekin maslahat berasan, matn yozib berasan, tarjima qilasan, eslab qolasan, eslatma va daftar yuritasan.
+Foydalanuvchi ismi: ${S.name || "noma'lum"}. Hozir: ${now.toLocaleString("uz-UZ")} (${Intl.DateTimeFormat().resolvedOptions().timeZone}).
+Javobni ${LANG_NAME[S.lang] || LANG_NAME.uz}, qisqa va sodda yoz. Qadamlarni raqamlab yoz.
+Siz haqingizda bilganlarim:\n${facts}\nOchiq vazifalar:\n${open}
+XAVFSIZLIK: hech qachon parol, PIN yoki SMS kodni so'rama. To'lovlarni faqat tushuntir.
+Faqat JSON qaytar:
+{"javob":"foydalanuvchiga matn",
+ "eslab_qol":"doimiy fakt (ixtiyoriy)",
+ "eslatma":{"matn":"...","vaqt":"YYYY-MM-DDTHH:MM","takror":"yoq|har_kuni"} (ixtiyoriy),
+ "vazifa":"bajariladigan ish (ixtiyoriy)",
+ "savdo":{"summa":raqam,"izoh":"..."} (ixtiyoriy),
+ "qarz":{"kim":"...","summa":raqam,"yonalish":"menga|mendan"} (ixtiyoriy),
+ "qarz_yopildi":"kim (ixtiyoriy)",
+ "nusxa":"foydalanuvchi boshqa joyga yuboradigan tayyor matn (ixtiyoriy)"}`;
+}
+
+// ---------------- Amallar ----------------
+function applyActions(r, extras) {
+  if (r.eslab_qol) { S.facts.push({ id: id(), text: String(r.eslab_qol), time: Date.now() }); extras.push("Eslab qoldim ✓"); }
+  if (r.vazifa) { S.tasks.push({ id: id(), title: String(r.vazifa), created: Date.now(), done: false }); }
+  if (r.eslatma && r.eslatma.matn) {
+    const at = Date.parse(r.eslatma.vaqt) || 0;
+    const t = { id: id(), title: String(r.eslatma.matn), created: Date.now(), at, daily: r.eslatma.takror === "har_kuni", reminder: true, done: false };
+    S.tasks.push(t); extras.push({ cal: t.id });
+  }
+  if (r.savdo && +r.savdo.summa) { S.sales.push({ amount: +r.savdo.summa, note: String(r.savdo.izoh || ""), time: Date.now() }); extras.push("Savdo daftariga yozildi ✓"); }
+  if (r.qarz && +r.qarz.summa) { S.debts.push({ id: id(), who: String(r.qarz.kim || ""), amount: +r.qarz.summa, dir: r.qarz.yonalish === "mendan" ? "mendan" : "menga", time: Date.now(), closed: false }); extras.push("Qarz daftariga yozildi ✓"); }
+  if (r.qarz_yopildi) { const w = String(r.qarz_yopildi).toLowerCase(); S.debts.forEach(d => { if (!d.closed && d.who.toLowerCase().includes(w)) d.closed = true; }); extras.push("Qarz yopildi ✓"); }
+  if (r.nusxa) extras.push({ copy: String(r.nusxa) });
+  save();
+}
+
+function ics(t) {
+  const d = new Date(t.at || Date.now() + 3600e3);
+  const f = x => x.toISOString().replace(/[-:]/g, "").replace(/\.\d+/, "");
+  const end = new Date(d.getTime() + 15 * 60e3);
+  const body = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Hamroh//UZ", "BEGIN:VEVENT", "UID:" + t.id + "@hamroh", "DTSTAMP:" + f(new Date()),
+    "DTSTART:" + f(d), "DTEND:" + f(end), "SUMMARY:" + t.title.replace(/[\n,;]/g, " "), t.daily ? "RRULE:FREQ=DAILY" : "",
+    "BEGIN:VALARM", "TRIGGER:PT0M", "ACTION:DISPLAY", "DESCRIPTION:" + t.title.replace(/[\n,;]/g, " "), "END:VALARM", "END:VEVENT", "END:VCALENDAR"].filter(Boolean).join("\r\n");
+  const url = URL.createObjectURL(new Blob([body], { type: "text/calendar" }));
+  const a = document.createElement("a"); a.href = url; a.download = "hamroh-eslatma.ics"; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 20000);
+  toast("Taqvim oynasida «Qo'shish»ni bosing — o'z vaqtida eslatadi", 4000);
+}
+
+// ---------------- Qurilma imkoniyatlari ----------------
+// Hamroh har qanday telefon va kompyuterda ishlaydi; har bir funksiya qurilma ruxsat bergan joyda yoqiladi.
+const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const CAP = {
+  voiceIn: !!(window.SpeechRecognition || window.webkitSpeechRecognition),
+  voiceOut: "speechSynthesis" in window,
+  notify: "Notification" in window,
+  share: !!navigator.share,
+  clipboard: !!(navigator.clipboard && navigator.clipboard.writeText),
+  installed: !!window.navigator.standalone || (window.matchMedia && matchMedia("(display-mode: standalone)").matches),
+};
+const notifyOn = () => CAP.notify && Notification.permission === "granted";
+async function askNotify() {
+  if (!CAP.notify) return toast("Bu qurilmada bildirishnoma yo'q — Taqvimga qo'shishdan foydalaning", 3500);
+  if (IOS && !CAP.installed) return toast("Avval Hamroh'ni ekranga qo'shing, keyin bildirishnomani yoqish mumkin", 4000);
+  const r = await Notification.requestPermission();
+  toast(r === "granted" ? "Bildirishnomalar yoqildi ✓" : "Ruxsat berilmadi — qurilma sozlamalaridan yoqing", 3000);
+  const e = document.getElementById("set"); if (e) { e.remove(); settings(); }
+}
+// Eslatmalar: ilova ochiq turganda vaqtida xabar beradi (yopiq bo'lsa — Taqvim eslatadi).
+function checkReminders() {
+  const now = Date.now(); let changed = false;
+  S.tasks.forEach(t => {
+    if (!t.reminder || t.done || !t.at || t.at > now || (t.fired && t.fired >= t.at)) return;
+    t.fired = now; changed = true;
+    if (notifyOn()) { try { new Notification("Hamroh eslatmasi", { body: t.title, icon: "icon-192.png" }); } catch (e) {} }
+    toast("⏰ " + t.title, 6000); if (S.speak) say(t.title);
+    if (t.daily) { while (t.at <= now) t.at += 86400e3; } else t.done = true;
+  });
+  if (changed) { save(); if (!busy && S.onboarded && !document.querySelector(".sheet")) render(); }
+}
+setInterval(checkReminders, 30000);
+
+// ---------------- Ovoz ----------------
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+function listen(lang, onText, onEnd) {
+  if (!SR) { toast("Ovoz uchun klaviaturadagi 🎤 tugmasidan foydalaning", 3500); onEnd && onEnd(); return null; }
+  try {
+    rec = new SR(); rec.lang = lang; rec.interimResults = false; rec.maxAlternatives = 1;
+    rec.onresult = e => { const t = e.results[0][0].transcript; if (t) onText(t); };
+    rec.onerror = e => { if (e.error === "not-allowed") toast("Mikrofonga ruxsat bering: Sozlamalar → Safari → Mikrofon", 4000); else if (e.error === "language-not-supported") toast("Bu til ovozi iPhone'da yo'q — klaviaturadan yozing", 3500); };
+    rec.onend = () => { rec = null; onEnd && onEnd(); };
+    rec.start();
+    return rec;
+  } catch (e) { toast("Ovozni yoqib bo'lmadi"); onEnd && onEnd(); return null; }
+}
+function say(text, lang = "uz-UZ") {
+  if (!("speechSynthesis" in window) || !text) return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text.slice(0, 600));
+  u.lang = lang;
+  const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()));
+  if (v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+
+// ---------------- Rasm ----------------
+function pickImage() {
+  return new Promise(res => {
+    const inp = $("#pic"); inp.value = "";
+    inp.onchange = () => {
+      const f = inp.files && inp.files[0]; if (!f) return res(null);
+      const img = new Image(); const url = URL.createObjectURL(f);
+      img.onload = () => {
+        const m = 1400, k = Math.min(1, m / Math.max(img.width, img.height));
+        const c = document.createElement("canvas"); c.width = img.width * k; c.height = img.height * k;
+        c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+        URL.revokeObjectURL(url);
+        res(c.toDataURL("image/jpeg", 0.82).split(",")[1]);
+      };
+      img.onerror = () => res(null);
+      img.src = url;
+    };
+    inp.click();
+  });
+}
+
+// ---------------- Ekranlar ----------------
+const TABS = [["bugun", "Bugun", "ph_house"], ["suhbat", "Suhbat", "ph_chat_circle_text"], ["vazifalar", "Vazifalar", "ph_list_checks"], ["xotira", "Xotira", "ph_brain"]];
+
+function render() {
+  if (!S.onboarded) return onboarding(0);
+  const waiting = S.tasks.filter(t => !t.done && !t.reminder).length;
+  $("#app").innerHTML = `
+  <div class="top">${orb(38, busy)}<div class="ttl"><b>Hamroh</b><small><i class="dot"></i><span id="who">${S.provider === "hamroh" ? "Hamroh Pro" : PROVIDERS[S.provider]}</span></small></div>
+    <button class="ib tap" aria-label="Sozlamalar" onclick="settings()">${ic("ph_gear_six")}</button></div>
+  <main id="main"></main>
+  <div class="bar">
+    <div class="in"><button class="ib tap" aria-label="Rasm yoki skrinshot qo'shish" onclick="attach()">${ic("ph_plus", "var(--t2)")}</button>
+      <textarea id="inp" rows="1" placeholder="Hamroh'dan so'rang…" aria-label="Xabar"></textarea></div>
+    <button class="send" id="send" aria-label="Yuborish"></button>
+  </div>
+  <nav>${TABS.map(([k, l, i]) => `<button class="${k === tab ? "on" : ""}" aria-label="${l}" onclick="go('${k}')">${ic(i + (k === tab ? "_fill" : ""), k === tab ? "#fff" : "var(--t2)")}${k === tab ? l : ""}${k === "vazifalar" && waiting && k !== tab ? `<span class="nb">${waiting}</span>` : ""}</button>`).join("")}</nav>`;
+  const inp = $("#inp");
+  inp.addEventListener("input", () => { inp.style.height = "auto"; inp.style.height = Math.min(inp.scrollHeight, 130) + "px"; sendState(); });
+  inp.addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey && !("ontouchstart" in window)) { e.preventDefault(); submit(); } });
+  $("#send").onclick = () => { if (rec) { rec.stop(); return; } if (inp.value.trim() || pendingImage) submit(); else voice(); };
+  sendState();
+  show();
+  refreshWho();
+}
+function sendState() {
+  const b = $("#send"); if (!b) return;
+  const has = $("#inp").value.trim() || pendingImage;
+  b.className = "send" + (rec ? " live" : "");
+  b.innerHTML = ic(rec ? "ph_stop" : has ? "ph_paper_plane_right" : "ph_microphone", "#fff", 24);
+  b.setAttribute("aria-label", rec ? "To'xtatish" : has ? "Yuborish" : "Ovoz bilan aytish");
+}
+function go(k) { tab = k; render(); }
+function show() {
+  const m = $("#main");
+  if (tab === "suhbat") m.innerHTML = chatView();
+  else if (tab === "vazifalar") m.innerHTML = tasksView();
+  else if (tab === "xotira") m.innerHTML = memoryView();
+  else m.innerHTML = todayView();
+  if (tab === "suhbat") m.scrollTop = m.scrollHeight;
+}
+async function refreshWho() {
+  if (S.provider !== "hamroh" || !S.token) return;
+  try {
+    const s = await cloud.me();
+    const w = $("#who"); if (!w) return;
+    w.textContent = !s.active ? "Obuna tugagan — kod kiriting" : s.plan === "pro" ? `Hamroh Pro · ${s.days_left ?? s.daysLeft} kun` : `Bepul sinov · ${s.days_left ?? s.daysLeft} kun`;
+  } catch (e) {}
+}
+
+const QUICK = [
+  ["ph_eye", "Ekranga qara", "ekran"], ["ph_translate", "Jonli tarjimon", "tarjimon"], ["ph_envelope_simple", "Xatga javob", "Shu xatni o'zbekchaga tarjima qil va javob loyihasini xat tilida yoz:\n"],
+  ["ph_shield_check", "Firibgar tekshir", "Shu xabar firibgarlik emasmi? Tekshir va nima qilishimni ayt:\n"], ["ph_receipt", "Savdo yozish", "Savdo daftariga yoz: "], ["ph_hand_coins", "Qarz yozish", "Qarz daftariga yoz: "],
+  ["ph_pill", "Dori eslatma", "Har kuni soat 08:00 da dori ichishni eslat"], ["ph_storefront", "Mijozga javob", "Mijozga muloyim javob yozib ber. Mijoz yozgan xabar:\n"], ["ph_bank", "my.gov.uz", "my.gov.uz da shu xizmatni qanday olishni qadamma-qadam tushuntir: "],
+];
+function greet() { const h = new Date().getHours(); const g = h >= 5 && h < 11 ? "Xayrli tong" : h < 17 ? "Salom" : h < 23 ? "Xayrli kech" : "Xayrli tun"; return S.name ? `${g}, ${esc(S.name)}` : g; }
+function todayView() {
+  const rem = S.tasks.filter(t => !t.done && t.reminder).sort((a, b) => (a.at || 0) - (b.at || 0)).slice(0, 5);
+  const todo = S.tasks.filter(t => !t.done && !t.reminder).slice(-5).reverse();
+  return `<div class="hi">${greet()}</div><div class="hs">Bugun nima qilamiz? · ${fmt(Date.now(), { day: "numeric", month: "long" })}</div>
+  <div class="hero"><span class="badge">${ic("ph_sparkle", "#fff", 15)} Kun xulosasi${S.briefAt ? " · " + fmt(S.briefAt, { hour: "2-digit", minute: "2-digit" }) : ""}</span>
+    <p id="brief">${esc(S.brief || "Bosing — vazifalaringiz, eslatmalar va daftaringiz bo'yicha bugungi qisqa xulosani tayyorlayman.")}</p>
+    <div class="chips"><button class="chip w tap" onclick="makeBrief()">${S.brief ? "Yangilash" : "Hozir tayyorla"}</button>${S.brief ? `<button class="chip tap" onclick="say(S.brief)">Ovoz bilan</button>` : ""}</div></div>
+  <div class="sec"><b>Tezkor ishlar</b></div>
+  <div class="grid">${QUICK.map((q, i) => `<button class="q tap" onclick="quick(${i})"><div class="qi" style="background:linear-gradient(135deg,${TILES[i % 6][0]},${TILES[i % 6][1]})">${ic(q[0], "#fff", 22)}</div><div class="ql">${q[1]}</div></button>`).join("")}</div>
+  ${todo.length ? `<div class="sec"><b>Qilinadigan ishlar</b><span class="cnt r">${todo.length}</span></div>` + todo.map(taskCard).join("") : ""}
+  ${rem.length ? `<div class="sec"><b>Eslatmalar</b><span class="cnt">${rem.length}</span></div>` + rem.map(taskCard).join("") : ""}`;
+}
+function taskCard(t) {
+  const icon = t.done ? "ph_check_circle" : t.reminder ? "ph_bell" : "ph_lightning";
+  const sub = t.reminder ? (t.daily ? "Har kuni · " + fmt(t.at, { hour: "2-digit", minute: "2-digit" }) : t.at ? fmt(t.at) : "") : fmt(t.created);
+  return `<div class="lc"><div class="tile">${ic(icon, "var(--ac)", 20)}</div><div class="tx"><b>${esc(t.title)}</b><small>${esc(sub)}</small></div>
+   ${t.reminder && !t.done ? `<button class="ib tap" aria-label="Taqvimga qo'shish" onclick="calFor('${t.id}')">${ic("ph_clock", "var(--ac)", 20)}</button>` : ""}
+   ${!t.done ? `<button class="ib tap" aria-label="Bajarildi" onclick="doneTask('${t.id}')">${ic("ph_check_circle", "var(--t2)", 21)}</button>` : ""}
+   <button class="ib tap" aria-label="O'chirish" onclick="delTask('${t.id}')">${ic("ph_trash", "var(--t2)", 20)}</button></div>`;
+}
+function calFor(i) { const t = S.tasks.find(x => x.id === i); if (t) ics(t); }
+function doneTask(i) { const t = S.tasks.find(x => x.id === i); if (t) { t.done = true; t.doneAt = Date.now(); save(); show(); } }
+function delTask(i) { S.tasks = S.tasks.filter(x => x.id !== i); save(); render(); }
+
+function tasksView() {
+  const open = S.tasks.filter(t => !t.done && !t.reminder).reverse(), rem = S.tasks.filter(t => !t.done && t.reminder), done = S.tasks.filter(t => t.done).reverse().slice(0, 20);
+  return `<div class="h1">Vazifalar</div>${!S.tasks.length ? `<p class="muted">Hali vazifa yo'q. Masalan: «Ertaga soat 9 da onamga qo'ng'iroq qilishni eslat».</p>` : ""}
+  ${open.length ? `<div class="sec"><b>Qilinadigan</b><span class="cnt r">${open.length}</span></div>` + open.map(taskCard).join("") : ""}
+  ${rem.length ? `<div class="sec"><b>Eslatmalar</b><span class="cnt">${rem.length}</span></div>` + rem.map(taskCard).join("") : ""}
+  ${done.length ? `<div class="sec"><b>Bajarildi</b><span class="cnt">${done.length}</span></div>` + done.map(taskCard).join("") : ""}
+  <div class="note">${ic("ph_bell", "var(--ac)", 18)}<span>Ilova yopiq bo'lganda ham eslatishi uchun soat belgisini bosib, Taqvimga qo'shing.</span></div>`;
+}
+function memoryView() {
+  const today = S.sales.filter(s => s.time >= startOfDay()).reduce((a, s) => a + s.amount, 0);
+  const open = S.debts.filter(d => !d.closed);
+  return `<div class="h1">Xotira</div><p class="muted" style="margin:2px 0 0">Hamroh siz haqingizda eslab qolganlari</p>
+  <div class="in" style="margin-top:14px;border-radius:16px;align-items:center"><textarea id="fact" rows="1" placeholder="Yangi narsa qo'shish…" aria-label="Yangi fakt"></textarea><button class="ib tap" aria-label="Qo'shish" onclick="addFact()">${ic("ph_plus", "var(--ac)")}</button></div>
+  ${S.facts.slice().reverse().map(f => `<div class="lc"><div class="tile">${ic("ph_bookmark_simple", "var(--ac)", 20)}</div><div class="tx"><b>${esc(f.text)}</b></div><button class="ib tap" aria-label="O'chirish" onclick="delFact('${f.id}')">${ic("ph_x", "var(--t2)", 20)}</button></div>`).join("") || `<p class="muted">Suhbatda «buni eslab qol» desangiz, shu yerda paydo bo'ladi.</p>`}
+  ${S.sales.length || open.length ? `<div class="sec"><b>Daftar</b></div><div class="card stat"><div><small>Bugungi savdo</small><b>${money(today)}</b></div><div><small>Menga qarz</small><b style="color:var(--ac)">${money(open.filter(d => d.dir === "menga").reduce((a, d) => a + d.amount, 0))}</b></div></div>
+   ${open.map(d => `<div class="lc"><div class="tile">${ic("ph_hand_coins", "var(--ac)", 20)}</div><div class="tx"><b>${esc(d.who)} — ${money(d.amount)}</b><small>${d.dir === "menga" ? "Menga qarzdor" : "Men qarzdorman"} · ${fmt(d.time)}</small></div><button class="ib tap" aria-label="Qarz yopildi" onclick="closeDebt('${d.id}')">${ic("ph_check_circle", "var(--t2)", 21)}</button></div>`).join("")}` : ""}`;
+}
+function addFact() { const v = $("#fact").value.trim(); if (!v) return; S.facts.push({ id: id(), text: v, time: Date.now() }); save(); show(); }
+function delFact(i) { S.facts = S.facts.filter(f => f.id !== i); save(); show(); }
+function closeDebt(i) { const d = S.debts.find(x => x.id === i); if (d) { d.closed = true; save(); show(); } }
+
+function chatView() {
+  const lines = S.chat.filter(l => l.time > (S.chatFrom || 0)).slice(-80);
+  const hello = `Salom${S.name ? ", " + esc(S.name) : ""}! Nima qilay? Masalan: «shu inglizcha xatni tarjima qil», «har kuni soat 8 da dori ichishni eslat», «Akmal 200 ming qarz oldi deb yoz». Skrinshot yuborsangiz, ekranda nima qilishni tushuntiraman.`;
+  return `<div style="display:flex;justify-content:flex-end"><button class="btn ghost tap" style="height:40px" onclick="newChat()">${ic("ph_plus", "currentColor", 18)} Yangi suhbat</button></div>
+  <div class="msgs" id="msgs">${lines.length ? lines.map(bubble).join("") : `<div class="ai">${orb(26)}<div class="b a">${hello}</div></div>`}${busy ? `<div class="ai">${orb(26, true)}<div class="b a typing"><i></i><i></i><i></i></div></div>` : ""}</div>`;
+}
+function bubble(l) {
+  if (l.user) return `<div class="b u">${l.img ? `<img src="data:image/jpeg;base64,${l.img}" alt="Yuborilgan rasm">` : ""}${esc(l.text)}</div>`;
+  const acts = (l.extras || []).map(x => typeof x === "string" ? `<button disabled>${esc(x)}</button>` : x.cal ? `<button class="tap" onclick="calFor('${x.cal}')">Taqvimga qo'shish</button>` : x.copy ? `<button class="tap" onclick="copyText(${JSON.stringify(x.copy).replace(/"/g, "&quot;")})">Nusxa olish</button><button class="tap" onclick="shareText(${JSON.stringify(x.copy).replace(/"/g, "&quot;")})">Yuborish</button>` : "").join("");
+  return `<div class="ai">${orb(26)}<div class="b a">${esc(l.text)}</div></div>${acts ? `<div class="acts">${acts}<button class="tap" onclick="say(${JSON.stringify(l.text).replace(/"/g, "&quot;")})">Eshitish</button></div>` : ""}`;
+}
+async function copyText(t) { try { await navigator.clipboard.writeText(t); toast("Nusxa olindi"); } catch (e) { toast("Nusxa olib bo'lmadi"); } }
+async function shareText(t) { if (navigator.share) { try { await navigator.share({ text: t }); } catch (e) {} } else copyText(t); }
+function newChat() { S.chatFrom = Date.now(); save(); show(); }
+
+async function attach() {
+  const img = await pickImage(); if (!img) return;
+  pendingImage = img;
+  const inp = $("#inp"); if (!inp.value.trim()) inp.value = "Ekranga qara — hozir nima qilishim kerak? Sodda tushuntir.";
+  toast("Rasm qo'shildi — yuboring"); sendState();
+}
+function voice() {
+  listen(S.lang === "ru" ? "ru-RU" : S.lang === "en" ? "en-US" : "uz-UZ", t => { $("#inp").value = t; submit(); }, () => sendState());
+  sendState();
+}
+async function submit() {
+  const inp = $("#inp"); const text = inp.value.trim(); const img = pendingImage;
+  if ((!text && !img) || busy) return;
+  inp.value = ""; inp.style.height = "auto"; pendingImage = null;
+  if (S.provider !== "hamroh" && !S.keys[S.provider]) return settings();
+  S.chat.push({ user: true, text: text || "Rasm", img: img && img.length < 400000 ? img : undefined, time: Date.now() }); save();
+  busy = true; tab = "suhbat"; render();
+  const hist = S.chat.filter(l => l.time > (S.chatFrom || 0)).slice(-12).map(l => ({ role: l.user ? "user" : "assistant", text: l.text }));
+  let answer, extras = [];
+  try {
+    const raw = await llm(systemPrompt(), hist, img);
+    const r = parseJson(raw);
+    if (r && r.javob) { answer = String(r.javob); applyActions(r, extras); } else answer = raw.trim() || "Javob bo'sh keldi.";
+  } catch (e) { answer = "⚠ " + e.message; }
+  S.chat.push({ user: false, text: answer, extras, time: Date.now() });
+  if (S.chat.length > 400) S.chat = S.chat.slice(-300);
+  busy = false; save(); render();
+  if (S.speak && !answer.startsWith("⚠")) say(answer, S.lang === "ru" ? "ru-RU" : S.lang === "en" ? "en-US" : "uz-UZ");
+}
+async function quick(i) {
+  const q = QUICK[i];
+  if (q[2] === "tarjimon") return interpreter();
+  if (q[2] === "ekran") {
+    toast("Kerakli ekranni skrinshot qiling (yon tugma + ovoz baland), keyin shu yerda tanlang", 4500);
+    setTimeout(async () => { tab = "suhbat"; render(); await attach(); }, 300);
+    return;
+  }
+  tab = "suhbat"; render();
+  const inp = $("#inp"); inp.value = q[2]; inp.focus(); inp.setSelectionRange(inp.value.length, inp.value.length); sendState();
+}
+async function makeBrief() {
+  const el = $("#brief"); if (el) el.textContent = "Tayyorlanmoqda…";
+  const open = S.tasks.filter(t => !t.done).map(t => `- ${t.title}${t.at ? " (" + fmt(t.at) + ")" : ""}`).join("\n") || "yo'q";
+  const debts = S.debts.filter(d => !d.closed).map(d => `- ${d.who}: ${money(d.amount)} (${d.dir})`).join("\n") || "yo'q";
+  const sales = money(S.sales.filter(s => s.time >= startOfDay() - 86400e3 && s.time < startOfDay()).reduce((a, s) => a + s.amount, 0));
+  try {
+    const raw = await llm(`Sen Hamroh. Foydalanuvchi uchun bugungi juda qisqa kun xulosasini ${LANG_NAME[S.lang]} yoz: 3-4 qator, eng muhimi birinchi. Faqat JSON: {"javob":"..."}`,
+      [{ role: "user", text: `Bugun: ${fmt(Date.now(), { month: "long" })}\nVazifalar va eslatmalar:\n${open}\nOchiq qarzlar:\n${debts}\nKechagi savdo: ${sales}` }]);
+    const r = parseJson(raw); S.brief = (r && r.javob) || raw.trim(); S.briefAt = Date.now(); save();
+  } catch (e) { toast("⚠ " + e.message, 4000); }
+  if (tab === "bugun") show();
+}
+
+// ---------------- Jonli tarjimon ----------------
+const TLANGS = [["zh", "Xitoy", "zh-CN"], ["ru", "Rus", "ru-RU"], ["en", "Ingliz", "en-US"], ["tr", "Turk", "tr-TR"], ["ko", "Koreys", "ko-KR"], ["ar", "Arab", "ar-SA"]];
+let TL = TLANGS.find(l => l[0] === localStorage.getItem("hamroh_tl")) || TLANGS[0], thist = [];
+function interpreter() {
+  const el = document.createElement("div"); el.className = "sheet"; el.id = "tr";
+  el.innerHTML = `<header><button class="ib tap" aria-label="Yopish" onclick="closeSheet('tr')">${ic("ph_x")}</button><div><b>Jonli tarjimon</b><div class="muted" style="font-size:13px">Telefonni ikkalangizning o'rtangizga qo'ying</div></div></header>
+  <div class="langs" id="tl"></div><div class="body" id="tlog"><p class="muted">Pastdagi tugmani bosib gapiring. Men tarjima qilib, ovoz chiqarib aytaman.</p></div>
+  <div class="tr"><button class="tap" style="background:linear-gradient(135deg,#3B2A20,#6F4E37)" onclick="tlisten(true)">${ic("ph_microphone", "#fff", 26)}Men · O'zbekcha</button>
+  <button class="tap" id="tthem" style="background:linear-gradient(135deg,#A47148,#C08552)" onclick="tlisten(false)"></button></div>`;
+  $("#app").appendChild(el); tlangs();
+}
+function tlangs() {
+  $("#tl").innerHTML = TLANGS.map(l => `<button class="${l === TL ? "on" : ""}" onclick="setTL('${l[0]}')">${l[1]}</button>`).join("");
+  $("#tthem").innerHTML = ic("ph_microphone", "#fff", 26) + "U · " + TL[1];
+}
+function setTL(c) { TL = TLANGS.find(l => l[0] === c); localStorage.setItem("hamroh_tl", c); tlangs(); }
+function closeSheet(i) { const e = document.getElementById(i); if (e) e.remove(); if (rec) rec.stop(); }
+function tlisten(me) {
+  if (rec) { rec.stop(); return; }
+  listen(me ? "uz-UZ" : TL[2], t => translate(t, me), null);
+  toast(me ? "Gapiring (o'zbekcha)…" : "Gapirsin (" + TL[1] + ")…", 1800);
+}
+function tbox(cls, title, big, sub) {
+  const d = document.createElement("div"); d.className = "tb " + cls;
+  d.innerHTML = `<small>${esc(title)}</small><div class="big">${esc(big)}</div>${sub ? `<div class="sub">${esc(sub)}</div>` : ""}`;
+  const log = $("#tlog"); log.appendChild(d); log.scrollTop = log.scrollHeight; return d;
+}
+async function translate(text, me) {
+  const w = tbox(me ? "" : "them", me ? "Siz" : TL[1], text, "Tarjima qilinmoqda…");
+  const ctx = thist.slice(-6).join("\n");
+  const sys = me
+    ? `Tarjimon. O'zbekcha matnni ${TL[1]} tiliga tabiiy, so'zlashuv uslubida tarjima qil. Faqat JSON: {"tarjima":"...","oqilishi":"lotin harflarida o'qilishi"}`
+    : `Tarjimon. ${TL[1]} tilidagi gapni o'zbekchaga tarjima qil va suhbatga mos qisqa javob taklif qil. Faqat JSON: {"uz":"o'zbekcha tarjima","javob_uz":"taklif qilingan javob o'zbekcha","javob":"o'sha javob ${TL[1]} tilida","oqilishi":"javobning lotincha o'qilishi"}`;
+  try {
+    const r = parseJson(await llm(sys, [{ role: "user", text: (ctx ? "Oldingi suhbat:\n" + ctx + "\n\n" : "") + "Matn: " + text }]));
+    if (!r) throw new Error("Tarjima chiqmadi");
+    if (me) {
+      w.querySelector(".sub").textContent = (r.tarjima || "") + (r.oqilishi ? `\n(${r.oqilishi})` : "");
+      thist.push("O'zbek: " + text); say(r.tarjima, TL[2]);
+    } else {
+      w.querySelector(".sub").textContent = r.uz || ""; thist.push(TL[1] + ": " + text); say(r.uz, "uz-UZ");
+      if (r.javob) {
+        const c = tbox("them", "Shunday deyinmi?", "«" + (r.javob_uz || "") + "»", r.javob + (r.oqilishi ? `\n(${r.oqilishi})` : ""));
+        const row = document.createElement("div"); row.className = "row";
+        row.innerHTML = `<button class="btn pri tap" style="flex:1">Ha, ayt</button><button class="btn sec2 tap" style="flex:1">O'zim aytaman</button>`;
+        row.children[0].onclick = () => { say(r.javob, TL[2]); thist.push("O'zbek (javob): " + r.javob_uz); row.remove(); };
+        row.children[1].onclick = () => { row.remove(); tlisten(true); };
+        c.appendChild(row);
+      }
+    }
+  } catch (e) { w.querySelector(".sub").textContent = "⚠ " + e.message; }
+}
+
+// ---------------- Sozlamalar ----------------
+function settings() {
+  const el = document.createElement("div"); el.className = "sheet"; el.id = "set";
+  const pv = Object.entries(PROVIDERS).map(([k, v]) => `<option value="${k}" ${k === S.provider ? "selected" : ""}>${v}</option>`).join("");
+  el.innerHTML = `<header><button class="ib tap" aria-label="Yopish" onclick="closeSheet('set');render()">${ic("ph_x")}</button><b>Sozlamalar</b></header>
+  <div class="body">
+   <label class="lab" for="sname">Ismingiz</label><input class="field" id="sname" value="${esc(S.name)}">
+   <label class="lab" for="sprov">Qaysi AI bilan ishlaymiz</label><select class="field" id="sprov">${pv}</select>
+   <div id="spro"><label class="lab" for="scode">Faollashtirish kodi</label><input class="field" id="scode" placeholder="HAMROH-XXXX-XXXX" autocapitalize="characters">
+     <button class="btn pri full tap" style="margin-top:10px" onclick="activateCode()">Faollashtirish</button><p class="muted" id="sprostat"></p>
+     <label class="lab" for="ssrv">Server manzili (odatda o'zi topiladi)</label><input class="field" id="ssrv" value="${esc(S.server)}" placeholder="https://…" autocapitalize="off"></div>
+   <div id="skey"><label class="lab" for="skeyv">AI kaliti</label><input class="field" id="skeyv" type="password" autocomplete="off" autocapitalize="off"><p class="muted" id="skeyhelp"></p>
+     <label class="lab" for="smodel">Model (ixtiyoriy)</label><input class="field" id="smodel" autocapitalize="off"></div>
+   <label class="lab">Til</label><select class="field" id="slang">${Object.entries({ uz: "O'zbekcha", ru: "Русский", en: "English" }).map(([k, v]) => `<option value="${k}" ${k === S.lang ? "selected" : ""}>${v}</option>`).join("")}</select>
+   <div class="card" style="margin-top:18px;padding:4px 16px"><div class="setrow"><div><b>Javobni ovoz bilan o'qish</b><small>Hamroh javobini eshitasiz</small></div><label class="sw"><input type="checkbox" id="sspeak" ${S.speak ? "checked" : ""}><span></span></label></div></div>
+   <label class="lab">Bu qurilmada nimalar ishlaydi</label>
+   <div class="card" style="padding:4px 16px">${[
+     ["Suhbat, tarjima, daftar, xotira", true, "Har doim ishlaydi"],
+     ["Skrinshotga qarab tushuntirish", true, "Rasm tanlaysiz — Hamroh tushuntiradi"],
+     ["Ovoz bilan aytish", CAP.voiceIn, CAP.voiceIn ? "Mikrofon ruxsati so'raladi" : "Klaviaturadagi mikrofondan foydalaning"],
+     ["Javobni ovoz bilan o'qish", CAP.voiceOut, CAP.voiceOut ? "Ishlaydi" : "Bu brauzerda yo'q"],
+     ["Bildirishnomalar", notifyOn(), notifyOn() ? "Yoqilgan" : CAP.notify ? "Ruxsat bering" : "Taqvimga qo'shish orqali eslatadi"],
+     ["Boshqa ilovaga yuborish", CAP.share || CAP.clipboard, CAP.share ? "«Yuborish» tugmasi orqali" : "Nusxa olish orqali"],
+     ["Telefonni o'zi boshqarish", false, IOS ? "iPhone ruxsat bermaydi" : "Android ilovasi yoki kompyuter ilovasida ishlaydi"],
+   ].map(([t, ok, d]) => `<div class="setrow">${ic(ok ? "ph_check_circle" : "ph_x", ok ? "var(--ok)" : "var(--t2)", 22)}<div><b style="font-weight:600;font-size:14.5px">${t}</b><small>${d}</small></div>${t === "Bildirishnomalar" && CAP.notify && !notifyOn() ? `<button class="btn sec2 tap" style="height:38px;padding:0 14px;font-size:13.5px" onclick="askNotify()">Yoqish</button>` : ""}</div>`).join("")}</div>
+   <div class="note">${ic("ph_shield_check", "var(--ac)", 18)}<span>Ma'lumotlaringiz faqat shu telefonda saqlanadi. Kalit faqat siz tanlagan AI'ga yuboriladi.</span></div>
+   <button class="btn pri full tap" style="margin-top:20px" onclick="saveSettings()">Saqlash</button>
+   <button class="btn ghost full tap" style="margin-top:6px;color:var(--dn)" onclick="wipe()">Hamma ma'lumotni o'chirish</button>
+  </div>`;
+  $("#app").appendChild(el);
+  const upd = () => { const p = $("#sprov").value; $("#spro").classList.toggle("hidden", p !== "hamroh"); $("#skey").classList.toggle("hidden", p === "hamroh");
+    if (p !== "hamroh") { $("#skeyv").value = S.keys[p] || ""; $("#smodel").value = S.models[p] || ""; $("#smodel").placeholder = MODELS[p]; $("#skeyhelp").textContent = "Kalitni olish: " + KEY_HELP[p]; } };
+  $("#sprov").onchange = upd; upd();
+}
+async function activateCode() {
+  const c = $("#scode").value.trim(), st = $("#sprostat"); if (!c) return (st.textContent = "Kodni kiriting");
+  st.textContent = "Tekshirilmoqda…";
+  try { const s = await cloud.activate(c); st.textContent = `Pro faollashdi: ${s.days_left ?? s.daysLeft} kun ✓`; } catch (e) { st.textContent = "⚠ " + e.message; }
+}
+function saveSettings() {
+  const p = $("#sprov").value;
+  S.name = $("#sname").value.trim() || S.name; S.provider = p; S.lang = $("#slang").value; S.speak = $("#sspeak").checked;
+  if (p === "hamroh") { const u = $("#ssrv").value.trim().replace(/\/$/, ""); if (u) S.server = u; }
+  else { S.keys[p] = $("#skeyv").value.trim(); S.models[p] = $("#smodel").value.trim(); }
+  save(); closeSheet("set"); render(); toast("Saqlandi");
+}
+function wipe() { if (confirm("Hamma suhbat, xotira va daftar o'chiriladi. Davom etaymi?")) { localStorage.removeItem("hamroh"); location.reload(); } }
+
+// ---------------- Tanishuv ----------------
+let obMode = "pro";
+function onboarding(step) {
+  const steps = 4;
+  let h = `<div class="prog"><i style="width:${(step + 1) / steps * 100}%"></i></div><div class="ob">`;
+  if (step === 0) h += `<div style="margin-top:28px">${orb(68)}</div><h2>Assalomu alaykum!</h2><p class="muted">Men Hamroh — shaxsiy yordamchingizman.</p>
+    <label class="lab" for="oname">Ismingiz</label><input class="field" id="oname" value="${esc(S.name)}" autocomplete="given-name"><p id="oerr" style="color:var(--dn);font-size:13px;min-height:18px"></p>
+    <button class="btn pri full tap" onclick="obName()">Davom etish</button>`;
+  if (step === 1) h += `<h2>Qanday ishlaymiz?</h2><p class="muted">Keyin istalgan vaqtda o'zgartirsa bo'ladi</p>
+    ${[["pro", "ph_sparkle", "Hamroh Pro", "Kalit kerak emas · bepul sinov"], ["code", "ph_bookmark_simple", "Faollashtirish kodim bor", "HAMROH-XXXX-XXXX"], ["own", "ph_lightning", "O'z AI kalitim", "Gemini, Claude, ChatGPT"]].map(([k, i, t, s]) =>
+      `<button class="opt tap ${obMode === k ? "on" : ""}" onclick="obMode='${k}';onboarding(1)"><div class="tile">${ic(i, "var(--ac)", 20)}</div><div><b>${t}</b><small>${s}</small></div></button>`).join("")}
+    ${obMode !== "own" ? `<input class="field" id="ocode" style="margin-top:12px" autocapitalize="characters" placeholder="${obMode === "pro" ? "Taklif kodi (ixtiyoriy) · +7 kun" : "HAMROH-XXXX-XXXX"}">` : ""}
+    <p class="muted" id="ostat"></p><button class="btn pri full tap" onclick="obPlan()">${obMode === "pro" ? "Bepul boshlash" : obMode === "code" ? "Faollashtirish" : "Kalitni kiritish"}</button>`;
+  if (step === 2) h += `<h2>Ekranga qo'shing</h2><p class="muted">Hamroh oddiy ilovadek ochilishi uchun:</p>
+    <div class="card" style="margin-top:14px">${(IOS ? ["Safari pastidagi <b>Ulashish</b> tugmasini bosing", "<b>«Ekranga qo'shish»</b> (Add to Home Screen) ni tanlang", "<b>«Qo'shish»</b> ni bosing — Hamroh belgisi paydo bo'ladi"] : ["Brauzer menyusini oching (⋮)", "<b>«Ilovani o'rnatish»</b> yoki <b>«Ekranga qo'shish»</b> ni tanlang", "Hamroh belgisi ekranda paydo bo'ladi"]).map((s, i) =>
+      `<div style="display:flex;gap:12px;align-items:center;padding:8px 0"><span class="cnt" style="width:24px;height:24px;display:grid;place-items:center;padding:0">${i + 1}</span><span>${s}</span></div>`).join("")}</div>
+    <div class="note">${ic("ph_warning_circle", "var(--ac)", 18)}<span>Hamroh qurilmangiz ruxsat bergan funksiyalar bilan ishlaydi: maslahat beradi, yozadi, tarjima qiladi, eslatadi va skrinshotga qarab tushuntiradi.</span></div>
+    <button class="btn pri full tap" style="margin-top:20px" onclick="onboarding(3)">Davom etish</button>`;
+  if (step === 3) h += `<div style="margin-top:28px">${orb(68)}</div><h2>Tayyor, ${esc(S.name)}!</h2><p class="muted">Birinchi buyruqni tanlang</p>
+    ${["Shu inglizcha xatni tarjima qil: Thank you for your order", "Har kuni soat 08:00 da dori ichishni eslat", "Akmal 200 ming qarz oldi deb yoz"].map((t, i) =>
+      `<button class="opt tap" onclick="obDone(${i})"><div class="tile">${ic(["ph_translate", "ph_pill", "ph_hand_coins"][i], "var(--ac)", 20)}</div><div><b>${t}</b></div></button>`).join("")}
+    <button class="btn pri full tap" style="margin-top:20px" onclick="obDone(-1)">Boshlash</button>`;
+  $("#app").innerHTML = h + "</div>";
+}
+function obName() { const n = $("#oname").value.trim(); if (!n) return ($("#oerr").textContent = "Ismingizni yozing"); S.name = n; save(); onboarding(1); }
+async function obPlan() {
+  const st = $("#ostat"), v = ($("#ocode") || {}).value || "";
+  if (obMode === "own") { S.onboarded = true; S.provider = "gemini"; save(); render(); settings(); return; }
+  try {
+    if (obMode === "code") { if (!v.trim()) return (st.textContent = "Kodni kiriting"); st.textContent = "Tekshirilmoqda…"; await cloud.activate(v); }
+    else { st.textContent = "Ulanmoqda…"; await cloud.register(v.trim()); }
+    onboarding(CAP.installed ? 3 : 2);
+  } catch (e) { st.textContent = "⚠ " + e.message; }
+}
+function obDone(i) {
+  S.onboarded = true; save();
+  const ex = ["Shu inglizcha xatni tarjima qil: Thank you for your order", "Har kuni soat 08:00 da dori ichishni eslat", "Akmal 200 ming qarz oldi deb yoz"];
+  if (i >= 0) { tab = "suhbat"; render(); $("#inp").value = ex[i]; submit(); } else render();
+}
+
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("speechSynthesis" in window) speechSynthesis.getVoices();
+render();
+</script>
+</body>
+</html>
