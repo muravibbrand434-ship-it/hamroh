@@ -57,13 +57,13 @@ TTS_VOICES = {"uz-UZ-SardorNeural": "Sardor (erkak)", "uz-UZ-MadinaNeural": "Mad
 TTS_CACHE = {}
 
 
-def tts(c, text):
+def tts(c, text, wav=False):
     """Matnni Hamroh ovozida (mp3) qaytaradi."""
     import urllib.request, urllib.error
     from xml.sax.saxutils import escape
     voice = c["tts_voice"] if c.get("tts_voice") in TTS_VOICES else "uz-UZ-SardorNeural"
     text = " ".join(text.split())[:700]
-    ck = (voice, text)
+    ck = (voice, text, wav)
     if ck in TTS_CACHE:
         return TTS_CACHE[ck]
     region = "".join(ch for ch in str(c.get("tts_region", "")).lower() if ch.isalnum()) or "westeurope"
@@ -71,7 +71,7 @@ def tts(c, text):
     req = urllib.request.Request(
         f"https://{region}.tts.speech.microsoft.com/cognitiveservices/v1", data=ssml, method="POST",
         headers={"Ocp-Apim-Subscription-Key": c["tts_key"], "Content-Type": "application/ssml+xml",
-                 "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3", "User-Agent": "hamroh-server"})
+                 "X-Microsoft-OutputFormat": "riff-24khz-16bit-mono-pcm" if wav else "audio-24khz-48kbitrate-mono-mp3", "User-Agent": "hamroh-server"})
     try:
         with urllib.request.urlopen(req, timeout=30) as r:
             audio = r.read()
@@ -397,7 +397,9 @@ class PublicHandler(BaseHTTPRequestHandler):
                 return self._send(400, {"error": "Matn yo'q"})
             try:
                 import base64
-                return self._send(200, {"audio": base64.b64encode(tts(c, text)).decode("ascii"), "mime": "audio/mpeg"})
+                wav = data.get("format") == "wav"
+                return self._send(200, {"audio": base64.b64encode(tts(c, text, wav)).decode("ascii"),
+                                        "mime": "audio/wav" if wav else "audio/mpeg"})
             except llm.LlmError as e:
                 return self._send(502, {"error": str(e)})
 

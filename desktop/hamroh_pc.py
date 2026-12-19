@@ -16,6 +16,7 @@ import llm  # noqa: E402
 from agent import Agent  # noqa: E402
 import store as st  # noqa: E402
 import telegram_bot as tg  # noqa: E402
+import voice  # noqa: E402
 from pc import Computer  # noqa: E402
 
 # Dizayn: «qahva-bej» — iliq oq fon, qora matn, oltin urg'u (eski nomlar saqlangan)
@@ -249,6 +250,7 @@ class App:
         self._on_done = on_done
         if self.tab != "suhbat":
             self.show_tab("suhbat")
+        voice.stop()
         self.add_msg(True, prefix + task)
         self._set_status_line("O'ylayapman…")
         self.send_btn.configure(text="■", bg=ANOR)
@@ -300,6 +302,7 @@ class App:
                     self._clear_status_line()
                     self._hide_status_win()
                     self.add_msg(False, val)
+                    voice.say(self.cfg, val)
                     self.send_btn.configure(text="➤", bg=FIRUZA)
                     self._render_tabbar()
                     cb, self._on_done = self._on_done, None
@@ -725,6 +728,7 @@ class App:
             else:
                 self.store.update_task(tid, status=st.DONE, result="Eslatildi")
             self.add_msg(False, "⏰ Eslatma: " + text)
+            voice.say(self.cfg, "Eslatma: " + text)
             self.show_main()
             self._show_status_win("⏰ " + text)
             self.root.after(15000, self._hide_status_win)
@@ -943,6 +947,10 @@ class App:
         gv = tk.StringVar(value=self.cfg.get("gemini_voice_key", ""))
         tk.Entry(d, textvariable=gv, width=44, show="•", font=("Segoe UI", 10), relief="solid", bd=1).pack(anchor="w")
 
+        label(d, "Ovoz")
+        speak_on = tk.BooleanVar(value=self.cfg.get("speak", True))
+        tk.Checkbutton(d, text="Har bir javobni karnaydan ovoz chiqarib aytish", variable=speak_on, bg="white", font=FONT).pack(anchor="w")
+
         label(d, "Kun xulosasi")
         brief_on = tk.BooleanVar(value=self.cfg.get("brief_on", True))
         brow = tk.Frame(d, bg="white")
@@ -956,6 +964,9 @@ class App:
             import re as _re
             self.cfg["gemini_voice_key"] = gv.get().strip()
             self.cfg["brief_on"] = bool(brief_on.get())
+            self.cfg["speak"] = bool(speak_on.get())
+            if not self.cfg["speak"]:
+                voice.stop()
             if _re.fullmatch(r"\d{1,2}:\d{2}", brief_time.get().strip()):
                 self.cfg["brief_time"] = brief_time.get().strip()
         _orig_save = save

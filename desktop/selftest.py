@@ -17,6 +17,8 @@ import llm  # noqa: E402
 
 llm.complete = lambda prov, key, model, system, msgs, img=None, audio=None: '{"fikr":"test","amal":"tugatish","javob":"OK ' + prov + '"}'
 
+import os as _os
+_os.environ["HAMROH_NO_VOICE"] = "1"  # sinovda ovoz chiqarmaymiz
 import hamroh_pc  # noqa: E402
 from pc import Computer  # noqa: E402
 

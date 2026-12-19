@@ -81,6 +81,13 @@ def chat(cfg, system, msgs, image=None):
         raise
 
 
+def tts(cfg, text):
+    """Hamroh ovozi (WAV baytlari). Server ovozga ulanmagan bo'lsa — CloudError."""
+    import base64
+    r = _call(server_url(cfg) + "/v1/tts", {"token": cfg.get("token"), "text": text[:700], "format": "wav"})
+    return base64.b64decode(r.get("audio") or "") or None
+
+
 # --- Telefon ↔ kompyuter ---
 def pair_create(cfg):
     return _call(server_url(cfg) + "/v1/pair/create", {"token": cfg.get("token")})
