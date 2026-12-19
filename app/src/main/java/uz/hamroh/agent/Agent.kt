@@ -69,6 +69,7 @@ Xotira va rejalashtirish (telefon ekranisiz ham ishlaydi):
 - {"amal":"qarz_yoz","kim":"Akmal","summa":200000,"yonalish":"menga","muddat":"25-dekabr"}  qarz daftari. yonalish: "menga" (u menga qarzdor) yoki "mendan" (men unga qarzdorman)
 - {"amal":"qarz_yopildi","kim":"Akmal"}  qarz qaytarildi
 - {"amal":"daftar"}  savdo va qarzlar hisobotini olish
+- {"amal":"tarjimon","til":"zh"}  jonli tarjimonni ochish (yonidagi odam bilan gaplashish uchun). til: zh, ru, en, tr, ko, ar
 - {"amal":"kompyuterga","buyruq":"Ish stolidagi hisobot faylini och"}  buyruqni foydalanuvchining kompyuteridagi Hamroh'ga yuborish va natijani olish
 
 Muhim amallar: pul o'tkazish, to'lov, buyurtma berish, xabar yoki email yuborish, qo'ng'iroq qilish, nimanidir o'chirish yoki sotib olish.
@@ -287,6 +288,11 @@ $skills
         "qarz_yopildi" -> {
             val n = Store.closeDebt(ctx, a.optString("kim"))
             if (n == 0) "BAJARILMADI: bunday ochiq qarz topilmadi" else "yopildi ($n ta yozuv)"
+        }
+        "tarjimon" -> {
+            ctx.getSharedPreferences("hamroh", Context.MODE_PRIVATE).edit().putString("interp_lang", a.optString("til", "zh")).apply()
+            ctx.startActivity(android.content.Intent(ctx, InterpreterActivity::class.java).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            "tarjimon ochildi"
         }
         "daftar" -> "hisobot:\n" + Store.ledgerText(ctx)
         "kompyuterga" -> {
