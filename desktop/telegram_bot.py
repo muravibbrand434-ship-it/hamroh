@@ -48,7 +48,7 @@ def new_code():
 
 HELP = ("Men Hamroh — sizning shaxsiy yordamchingizman.\n"
         "Istalgan buyruqni yozing yoki ovozli xabar yuboring.\n\n"
-        "/xulosa — kun xulosasi\n/daftar — savdo va qarzlar\n/vazifalar — ochiq vazifalar\n/yordam — shu yordam")
+        "/xulosa — kun xulosasi\n/ekran — kompyuter ekranini tushuntirish\n/daftar — savdo va qarzlar\n/vazifalar — ochiq vazifalar\n/yordam — shu yordam")
 
 
 class Bot:
@@ -140,6 +140,12 @@ class Bot:
             self.send(chat, HELP)
         elif low == "/daftar":
             self.send(chat, self.app.store.ledger_text())
+        elif low == "/ekran":
+            self.send(chat, "👀 Kompyuter ekraniga qarayapman…")
+            try:
+                self.send(chat, self.app.explain_screen("Ekranda nima bor va nima qilish kerak?"))
+            except Exception as e:  # noqa: BLE001
+                self.send(chat, f"⚠ {e}")
         elif low == "/vazifalar":
             self.send(chat, self.app.store.tasks_text())
         elif low == "/xulosa":

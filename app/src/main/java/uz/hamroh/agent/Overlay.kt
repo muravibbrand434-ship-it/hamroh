@@ -147,4 +147,96 @@ class Overlay(private val svc: AccessibilityService) {
         latch.await(120, TimeUnit.SECONDS)
         return result
     }
+
+    // ---------- Doimiy yordamchi tugma («Ekranga qara») ----------
+    private var bubble: View? = null
+    private var answer: View? = null
+
+    fun showBubble(onTap: () -> Unit) {
+        main.post {
+            if (bubble != null) return@post
+            val size = dp(52)
+            val v = View(svc).apply {
+                background = StarDrawable()
+                elevation = dp(6).toFloat()
+                contentDescription = "Hamroh: ekranga qara"
+            }
+            val lp = WindowManager.LayoutParams(size, size, WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE, PixelFormat.TRANSLUCENT).apply {
+                gravity = Gravity.TOP or Gravity.START
+                x = svc.resources.displayMetrics.widthPixels - size - dp(6)
+                y = svc.resources.displayMetrics.heightPixels / 2
+            }
+            var downX = 0f; var downY = 0f; var startX = 0; var startY = 0; var moved = false
+            v.setOnTouchListener { _, e ->
+                when (e.action) {
+                    android.view.MotionEvent.ACTION_DOWN -> { downX = e.rawX; downY = e.rawY; startX = lp.x; startY = lp.y; moved = false }
+                    android.view.MotionEvent.ACTION_MOVE -> {
+                        val dx = (e.rawX - downX).toInt(); val dy = (e.rawY - downY).toInt()
+                        if (kotlin.math.abs(dx) + kotlin.math.abs(dy) > dp(8)) moved = true
+                        lp.x = startX + dx; lp.y = startY + dy
+                        try { wm.updateViewLayout(v, lp) } catch (_: Exception) {}
+                    }
+                    android.view.MotionEvent.ACTION_UP -> if (!moved) onTap()
+                }
+                true
+            }
+            try { wm.addView(v, lp); bubble = v } catch (_: Exception) {}
+        }
+    }
+
+    fun hideBubble() {
+        main.post {
+            bubble?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+            bubble = null
+        }
+    }
+
+    fun setBubbleVisible(visible: Boolean) {
+        main.post { bubble?.visibility = if (visible) View.VISIBLE else View.INVISIBLE }
+    }
+
+    /** Javob kartasi (pastda): matn + «Yopish». */
+    fun showAnswer(text: String) {
+        main.post {
+            answer?.let { try { wm.removeView(it) } catch (_: Exception) {} }
+            val box = LinearLayout(svc).apply {
+                orientation = LinearLayout.VERTICAL
+                background = card(Milliy.QOGOZ).apply { setStroke(dp(2), Milliy.OLTIN) }
+                elevation = dp(8).toFloat()
+                setPadding(dp(18), dp(14), dp(18), dp(10))
+            }
+            box.addView(TextView(svc).apply {
+                this.text = "Hamroh"
+                setTextColor(Milliy.LAZURI)
+                textSize = 14f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+            })
+            val scroll = android.widget.ScrollView(svc)
+            scroll.addView(TextView(svc).apply {
+                this.text = text
+                setTextColor(Milliy.SIYOH)
+                textSize = if (Prefs.bigMode(svc)) 20f else 16f
+                setLineSpacing(0f, 1.15f)
+                setPadding(0, dp(6), 0, dp(8))
+            })
+            box.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val wrap = LinearLayout(svc).apply { setPadding(dp(12), 0, dp(12), dp(24)) }
+            box.addView(Button(svc).apply {
+                this.text = "Tushundim"
+                setTextColor(Color.WHITE)
+                background = card(Milliy.LAZURI)
+                setOnClickListener {
+                    Voice.stop()
+                    try { wm.removeView(wrap) } catch (_: Exception) {}
+                    answer = null
+                }
+            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(48)))
+            wrap.addView(box, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT))
+            val lp = WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.WRAP_CONTENT,
+                WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY, WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+                PixelFormat.TRANSLUCENT).apply { gravity = Gravity.BOTTOM }
+            try { wm.addView(wrap, lp); answer = wrap } catch (_: Exception) {}
+        }
+    }
 }

@@ -39,6 +39,25 @@ class HamrohService : AccessibilityService() {
         super.onServiceConnected()
         overlay = Overlay(this)
         instance = this
+        refreshBubble()
+    }
+
+    /** «Ekranga qara» tugmasini sozlamaga qarab ko'rsatish yoki yashirish. */
+    fun refreshBubble() {
+        if (!Prefs.helperBubble(this)) { overlay.hideBubble(); return }
+        overlay.showBubble {
+            if (Agent.running) return@showBubble
+            overlay.show("Hamroh: ekranga qarayapman…")
+            overlay.setBubbleVisible(false)
+            Thread {
+                Thread.sleep(250)
+                val text = try { ScreenHelper.explain(applicationContext) } catch (e: Exception) { "⚠ ${e.message}" }
+                overlay.hide()
+                overlay.setBubbleVisible(true)
+                overlay.showAnswer(text)
+                if (Prefs.speak(this)) Voice.say(text)
+            }.start()
+        }
     }
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {}
@@ -51,7 +70,7 @@ class HamrohService : AccessibilityService() {
 
     override fun onDestroy() {
         instance = null
-        if (::overlay.isInitialized) overlay.hide()
+        if (::overlay.isInitialized) { overlay.hide(); overlay.hideBubble() }
         super.onDestroy()
     }
 

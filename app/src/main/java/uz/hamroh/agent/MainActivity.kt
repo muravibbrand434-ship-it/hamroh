@@ -91,6 +91,7 @@ class MainActivity : Activity() {
         super.onResume()
         refreshWho()
         try { Scheduler.ensureAll(applicationContext) } catch (_: Exception) {}
+        try { TelegramBotService.start(applicationContext) } catch (_: Exception) {}
         if (!Agent.running) showTab(tab)
         if (!Prefs.ready(this) && !askedSetup) {
             askedSetup = true
@@ -424,6 +425,7 @@ class MainActivity : Activity() {
         // Tezkor ishlar
         col.addView(heading("Tezkor ishlar"))
         val quick = listOf(
+            "👀 Ekranga qara" to "#ekran",
             "💡 Kommunal qarzlar" to "Click yoki Payme ilovasini ochib, kommunal to'lovlar (gaz, svet, suv) bo'yicha qarzlarimni ko'rsat. To'lov qilma, faqat ko'rsat.",
             "🏛 my.gov.uz" to "my.gov.uz da kerakli xizmatni qanday olishni qadamma-qadam tushuntir: ",
             "✉ Xatga javob" to "Shu xatni o'zbekchaga tarjima qil va javob loyihasini xat tilida yoz:\n",
@@ -434,7 +436,7 @@ class MainActivity : Activity() {
             "🛡 Xabarni tekshir" to "Shu xabar firibgarlik emasmi? Tekshir:\n",
             "🎙 Ovozli xabar" to "",
             "🖥 Kompyuterga" to "Kompyuterda: ",
-        ).let { if (big) it.filter { q -> q.first.contains("Dori") || q.first.contains("Xabarni") || q.first.contains("Ovozli") } else it }
+        ).let { if (big) it.filter { q -> q.first.contains("Ekranga") || q.first.contains("Dori") || q.first.contains("Xabarni") || q.first.contains("Ovozli") } else it }
         var line: LinearLayout? = null
         quick.forEachIndexed { i, (label, prompt) ->
             if (i % 2 == 0) {
@@ -450,7 +452,9 @@ class MainActivity : Activity() {
                 setPadding(dp(12), 0, dp(8), 0)
                 background = framed(Color.WHITE, 14, Milliy.OLTIN_LIGHT)
                 setOnClickListener {
-                    if (prompt.isEmpty()) {
+                    if (prompt == "#ekran") {
+                        addTip("Kerakli ilovani oching va ekran chetidagi oltin yulduzni bosing — Hamroh ekranga qarab, nima qilishni aytadi.")
+                    } else if (prompt.isEmpty()) {
                         addTip("Telegramda ovozli xabarni bosib turing → «Ulashish» → «Hamroh». Men uni yozuvga aylantirib, qisqa mazmunini aytaman.")
                     } else {
                         showTab("suhbat")

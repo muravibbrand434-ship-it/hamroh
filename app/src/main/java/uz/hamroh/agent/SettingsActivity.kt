@@ -199,6 +199,14 @@ class SettingsActivity : Activity() {
         }
         col.addView(voiceKey)
 
+        val helper = CheckBox(this).apply {
+            text = "Ekran chetida «Ekranga qara» tugmasi (istalgan ilovada: «hozir nima qilishim kerak?»)"
+            textSize = 15f
+            isChecked = Prefs.helperBubble(this@SettingsActivity)
+            setPadding(0, dp(12), 0, 0)
+        }
+        col.addView(helper)
+
         val bigMode = CheckBox(this).apply {
             text = "Katta harflar va oddiy ko'rinish (keksalar uchun)"
             textSize = 15f
@@ -234,6 +242,57 @@ class SettingsActivity : Activity() {
             isAllCaps = false
             setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
+        // --- Telegram bot ---
+        col.addView(label("Telegram bot (o'z botingiz)"))
+        col.addView(TextView(this).apply {
+            text = "1) Telegram'da @BotFather → /newbot → bot nomini yozing\n2) Berilgan tokenni shu yerga qo'ying va «Ulash»ni bosing\n3) Botingizga chiqqan kodni yuboring: /start 123456\nShundan keyin botga yozgan buyruqlaringizni Hamroh telefonda bajaradi."
+            textSize = 13f; setTextColor(Milliy.SIYOH_SOFT)
+        })
+        val tgField = field().apply {
+            hint = "123456789:AAF…"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(Prefs.tgToken(this@SettingsActivity))
+        }
+        col.addView(tgField)
+        val tgStatus = TextView(this).apply { textSize = 14f; setTextColor(Milliy.LAZURI); setPadding(0, dp(6), 0, 0) }
+        tgStatus.text = when {
+            Prefs.tgOwner(this) != 0L -> "Bot ulangan ✓ (${TelegramBotService.status})"
+            Prefs.tgCode(this).isNotBlank() -> "Botingizga yuboring: /start ${Prefs.tgCode(this)}"
+            else -> ""
+        }
+        val tgRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        tgRow.addView(Button(this).apply {
+            text = "Ulash"
+            isAllCaps = false
+            setOnClickListener {
+                val token = tgField.text.toString().trim()
+                if (token.isEmpty()) { tgField.error = "Tokenni qo'ying"; return@setOnClickListener }
+                tgStatus.text = "Tekshirilmoqda…"
+                Thread {
+                    val msg = try {
+                        val name = TelegramApi.botName(token)
+                        val code = "%06d".format((0..999999).random())
+                        Prefs.setTg(this@SettingsActivity, token, 0L, code)
+                        TelegramBotService.start(applicationContext)
+                        "@$name topildi. Endi botingizga yuboring:  /start $code"
+                    } catch (e: Exception) { "⚠ ${e.message}" }
+                    runOnUiThread { tgStatus.text = msg }
+                }.start()
+            }
+        }, LinearLayout.LayoutParams(0, dp(48), 1f))
+        tgRow.addView(Button(this).apply {
+            text = "O'chirish"
+            isAllCaps = false
+            setOnClickListener {
+                Prefs.setTg(this@SettingsActivity, "", 0L, "")
+                TelegramBotService.stop(applicationContext)
+                tgField.setText("")
+                tgStatus.text = "Bot o'chirildi"
+            }
+        }, LinearLayout.LayoutParams(0, dp(48), 1f).apply { marginStart = dp(8) })
+        col.addView(tgRow)
+        col.addView(tgStatus)
+
         col.addView(TextView(this).apply {
             text = "Xabarlar faqat shu telefonda saqlanadi. Xulosa tayyorlash uchun AI'ga yuboriladi."
             textSize = 12f
@@ -268,6 +327,8 @@ class SettingsActivity : Activity() {
                 Prefs.setDuet(ctx, proactive.isChecked, briefOn.isChecked, bt)
                 Prefs.setVoice(ctx, if (goodVoice.isChecked && voiceKey.text.isNotBlank()) "gemini" else "free", voiceKey.text.toString())
                 Prefs.setBigMode(ctx, bigMode.isChecked)
+                Prefs.setHelperBubble(ctx, helper.isChecked)
+                HamrohService.instance?.refreshBubble()
                 try { Scheduler.ensureAll(ctx.applicationContext) } catch (_: Exception) {}
                 Prefs.save(ctx, prov, key.text.toString(), model.text.toString(), speak.isChecked)
                 if (prov == "hamroh") {

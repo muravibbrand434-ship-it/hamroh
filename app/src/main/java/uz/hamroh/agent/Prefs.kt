@@ -84,6 +84,17 @@ object Prefs {
     fun bigMode(c: Context) = sp(c).getBoolean("big_mode", false)
     fun setBigMode(c: Context, v: Boolean) = sp(c).edit().putBoolean("big_mode", v).apply()
 
+    // --- Telegram bot (foydalanuvchining o'z boti) ---
+    fun tgToken(c: Context) = sp(c).getString("tg_token", "") ?: ""
+    fun tgOwner(c: Context) = sp(c).getLong("tg_owner", 0)
+    fun tgCode(c: Context) = sp(c).getString("tg_code", "") ?: ""
+    fun setTg(c: Context, token: String, owner: Long, code: String) = sp(c).edit()
+        .putString("tg_token", token.trim()).putLong("tg_owner", owner).putString("tg_code", code).apply()
+
+    // --- «Ekranga qara» doimiy tugmasi ---
+    fun helperBubble(c: Context) = sp(c).getBoolean("helper_bubble", true)
+    fun setHelperBubble(c: Context, v: Boolean) = sp(c).edit().putBoolean("helper_bubble", v).apply()
+
     /** AI ishlashga tayyormi (kalit yoki Pro token bor). */
     fun ready(c: Context): Boolean = key(c).isNotBlank() && (provider(c) != "hamroh" || serverUrl(c).isNotBlank())
 }
