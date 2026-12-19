@@ -18,9 +18,10 @@ import store as st  # noqa: E402
 import telegram_bot as tg  # noqa: E402
 from pc import Computer  # noqa: E402
 
-# Milliy ranglar: lojuvard, firuza, oltin, anor, Samarqand qog'ozi
-LAZURI, LAZURI_DARK, FIRUZA, OLTIN, OLTIN_LIGHT = "#12355B", "#0B2440", "#1C9AA6", "#C9A227", "#F3E3B0"
-ANOR, QOGOZ, SIYOH, SIYOH_SOFT = "#B23A48", "#FBF7EE", "#1B2430", "#5B6573"
+# Dizayn: «toza qora-oltin» — iliq oq fon, qora matn, oltin urg'u (eski nomlar saqlangan)
+LAZURI, LAZURI_DARK, FIRUZA, OLTIN, OLTIN_LIGHT = "#1C1917", "#1C1917", "#A16207", "#A16207", "#E7E5E4"
+ANOR, QOGOZ, SIYOH, SIYOH_SOFT = "#B91C1C", "#FAFAF9", "#1C1917", "#57534E"
+GOLD, ACCENT_SOFT, SURFACE2 = "#C9A227", "#FEF7E6", "#F5F5F4"
 GREEN, LIME, CORAL, BG, INK = LAZURI, OLTIN_LIGHT, FIRUZA, QOGOZ, SIYOH
 
 
@@ -93,19 +94,23 @@ class App:
 
     # ---------- Interfeys ----------
     def _build(self):
-        self.header = tk.Canvas(self.root, height=78, bg=LAZURI, highlightthickness=0)
+        self.header = tk.Canvas(self.root, height=78, bg=BG, highlightthickness=0)
         self.header.pack(fill="x")
         self.header.bind("<Configure>", self._draw_header)
-        self.title_id = self.header.create_text(18, 30, text="Hamroh", anchor="w", fill="white",
-                                                font=("Georgia", 22, "bold"))
-        self.who_id = self.header.create_text(20, 58, text="", anchor="w", fill=OLTIN_LIGHT, font=("Segoe UI", 9))
+        self.header.create_polygon(star_points(38, 39, 20, 14), fill=GOLD, outline="")
+        self.header.create_polygon(star_points(38, 39, 14.8, 10.4), fill=INK, outline="")
+        self.header.create_polygon(star_points(38, 39, 9.2, 6.4), fill=GOLD, outline="")
+        self.header.create_oval(35, 36, 41, 42, fill=BG, outline="")
+        self.title_id = self.header.create_text(68, 30, text="Hamroh", anchor="w", fill=INK,
+                                                font=("Segoe UI Semibold", 18))
+        self.who_id = self.header.create_text(68, 54, text="", anchor="w", fill=SIYOH_SOFT, font=("Segoe UI", 9))
         self.hdr_buttons = []
-        for txt, cmd in (("⚙ Sozlamalar", self.open_settings), ("👀 Ekranga qara", self.look_screen)):
-            b = tk.Button(self.header, text=txt, command=cmd, bg=OLTIN_LIGHT, fg=LAZURI, relief="flat",
-                          activebackground=OLTIN, font=("Segoe UI", 10, "bold"), padx=10, pady=3,
-                          cursor="hand2", highlightthickness=1, highlightbackground=OLTIN)
+        for txt, cmd in (("Sozlamalar", self.open_settings), ("Ekranga qara", self.look_screen)):
+            b = tk.Button(self.header, text=txt, command=cmd, bg="white", fg=INK, relief="flat",
+                          activebackground=SURFACE2, font=("Segoe UI Semibold", 10), padx=12, pady=5,
+                          cursor="hand2", highlightthickness=1, highlightbackground=OLTIN_LIGHT, bd=0)
             self.hdr_buttons.append(self.header.create_window(0, 39, window=b, anchor="e"))
-        self.border = tk.Canvas(self.root, height=14, bg=LAZURI_DARK, highlightthickness=0)
+        self.border = tk.Canvas(self.root, height=1, bg=OLTIN_LIGHT, highlightthickness=0)
         self.border.pack(fill="x")
         self.border.bind("<Configure>", self._draw_border)
         self._update_who()
@@ -129,7 +134,7 @@ class App:
                                 rmargin=8, spacing1=10, spacing3=4, justify="right")
         self.chat.tag_configure("bot", foreground=INK, background="#FFFFFF", borderwidth=1, relief="solid", lmargin1=8, lmargin2=8,
                                 rmargin=60, spacing1=10, spacing3=4)
-        self.chat.tag_configure("status", foreground="#5D6F68", font=("Segoe UI", 10, "italic"),
+        self.chat.tag_configure("status", foreground=SIYOH_SOFT, font=("Segoe UI", 10, "italic"),
                                 lmargin1=8, spacing1=6)
 
         tk.Frame(self.root, bg=OLTIN_LIGHT, height=1).pack(fill="x")
@@ -142,7 +147,7 @@ class App:
                                   relief="flat", font=("Segoe UI", 14, "bold"), width=3, cursor="hand2")
         self.send_btn.pack(side="right", padx=(6, 0), fill="y")
         self.entry.focus_set()
-        self.tabbar = tk.Frame(self.root, bg=LAZURI, padx=4, pady=4)
+        self.tabbar = tk.Frame(self.root, bg="white", padx=6, pady=6, highlightthickness=1, highlightbackground=OLTIN_LIGHT)
         self.tabbar.pack(fill="x")
 
     def _key(self):
@@ -174,34 +179,14 @@ class App:
 
     def _draw_header(self, e=None):
         c = self.header
-        c.delete("girih")
-        w, h, cell = c.winfo_width(), 78, 44
-        row, y = 0, 0
-        while y < h + cell:
-            x = 0 if row % 2 == 0 else cell / 2
-            while x < w + cell:
-                c.create_polygon(star_points(x, y, cell * 0.42, cell * 0.24), outline="#3D5A73",
-                                 fill="", width=1, tags="girih")
-                c.create_oval(x - 2, y - 2, x + 2, y + 2, fill="#2B7F8C", outline="", tags="girih")
-                x += cell
-            y += cell / 2
-            row += 1
-        c.tag_lower("girih")
+        w = c.winfo_width()
         x = w - 12
         for item in self.hdr_buttons:
             c.coords(item, x, 39)
             x -= c.nametowidget(c.itemcget(item, "window")).winfo_reqwidth() + 8
 
     def _draw_border(self, e=None):
-        c = self.border
-        c.delete("all")
-        w, h = c.winfo_width(), 14
-        step, x, i = h * 1.6, h * 0.8, 0
-        while x < w:
-            c.create_polygon(star_points(x, h / 2, h * 0.42, h * 0.2), fill=OLTIN if i % 2 == 0 else FIRUZA,
-                             outline="")
-            x += step
-            i += 1
+        pass  # yangi dizaynda ingichka chiziq
 
     def _load_chat(self):
         since = self.cfg.get("chat_view_from", 0)
@@ -391,7 +376,7 @@ class App:
             d.destroy()
             ev.set()
 
-        tk.Button(row, text=no, command=lambda: finish(False), relief="flat", bg="#EEF2EE",
+        tk.Button(row, text=no, command=lambda: finish(False), relief="flat", bg=SURFACE2,
                   font=FONT, padx=12).pack(side="left", padx=(0, 8))
         tk.Button(row, text=ok, command=lambda: finish(True), relief="flat", bg=GREEN, fg="white",
                   font=FONT, padx=12).pack(side="left")
@@ -412,11 +397,11 @@ class App:
         waiting = sum(1 for t in self.store.tasks() if t["status"] == st.WAITING)
         for key, label in self.TABS:
             active = key == self.tab
-            text = ("★ " if active else "☆ ") + label + (f" ({waiting})" if key == "vazifalar" and waiting else "")
+            text = label + (f" ({waiting})" if key == "vazifalar" and waiting else "")
             tk.Button(self.tabbar, text=text, command=lambda k=key: self.show_tab(k), relief="flat", cursor="hand2",
-                      bg="#22507A" if active else LAZURI, fg="white" if active else OLTIN_LIGHT,
-                      activebackground="#22507A", activeforeground="white",
-                      font=("Segoe UI", 10, "bold" if active else "normal"), pady=6
+                      bg=ACCENT_SOFT if active else "white", fg=OLTIN if active else SIYOH_SOFT,
+                      activebackground=ACCENT_SOFT, activeforeground=OLTIN, bd=0,
+                      font=("Segoe UI Semibold" if active else "Segoe UI", 10), pady=8
                       ).pack(side="left", fill="x", expand=True, padx=2)
 
     def show_tab(self, key):
@@ -450,7 +435,7 @@ class App:
         return outer, inner
 
     def _h(self, parent, title, sub=None):
-        tk.Label(parent, text=title, bg=BG, fg=LAZURI, font=("Georgia", 14, "bold")).pack(anchor="w", pady=(14, 2))
+        tk.Label(parent, text=title, bg=BG, fg=INK, font=("Segoe UI Semibold", 14)).pack(anchor="w", pady=(14, 2))
         if sub:
             tk.Label(parent, text=sub, bg=BG, fg=SIYOH_SOFT, font=("Segoe UI", 9), wraplength=440,
                      justify="left").pack(anchor="w")
@@ -478,7 +463,7 @@ class App:
         h = time.localtime().tm_hour
         g = "Xayrli tong" if 5 <= h <= 10 else "Xayrli kun" if h <= 16 else "Xayrli kech" if h <= 22 else "Xayrli tun"
         name = self.cfg.get("name", "")
-        tk.Label(p, text=f"{g}{', ' + name if name else ''}", bg=BG, fg=INK, font=("Georgia", 20, "bold")).pack(anchor="w")
+        tk.Label(p, text=f"{g}{', ' + name if name else ''}", bg=BG, fg=INK, font=("Segoe UI Semibold", 20)).pack(anchor="w")
         tk.Label(p, text=time.strftime("%d.%m.%Y, %A"), bg=BG, fg=SIYOH_SOFT, font=("Segoe UI", 10)).pack(anchor="w")
 
         self._h(p, "☀ Kun xulosasi")
@@ -517,7 +502,7 @@ class App:
         tasks = self.store.tasks()
         if not tasks:
             self._h(p, "Vazifalar", "Hali vazifa yo'q. Hamroh'ga buyruq bering — shu yerda ko'rinadi.")
-        colors = {st.WAITING: ANOR, st.ACTIVE: FIRUZA, st.SCHEDULED: OLTIN, st.DONE: "#2E7D4F", st.FAILED: SIYOH_SOFT}
+        colors = {st.WAITING: ANOR, st.ACTIVE: FIRUZA, st.SCHEDULED: OLTIN, st.DONE: "#15803D", st.FAILED: SIYOH_SOFT}
         for status, label in ((st.ACTIVE, "Bajarilmoqda"), (st.WAITING, "Sizni kutmoqda"),
                               (st.SCHEDULED, "Rejalashtirilgan"), (st.DONE, "Bajarildi")):
             items = [t for t in tasks if t["status"] == status or (status == st.DONE and t["status"] == st.FAILED)]
@@ -786,7 +771,7 @@ class App:
         def label(parent, t):
             tk.Label(parent, text=t, bg="white", fg=INK, font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(12, 4))
 
-        tk.Label(d, text="Sozlamalar", bg="white", fg=LAZURI, font=("Georgia", 18, "bold")).pack(anchor="w")
+        tk.Label(d, text="Sozlamalar", bg="white", fg=LAZURI, font=("Segoe UI Semibold", 18, "bold")).pack(anchor="w")
         bar = tk.Canvas(d, height=10, bg="white", highlightthickness=0, width=360)
         bar.pack(anchor="w", pady=(4, 0))
         for i in range(14):
@@ -1018,7 +1003,7 @@ class App:
             for r, col in ((36, OLTIN), (28, LAZURI), (19, FIRUZA)):
                 head.create_polygon(star_points(240, 62, r, r * 0.68), fill=col, outline="")
             head.create_oval(233, 55, 247, 69, fill=OLTIN_LIGHT, outline="")
-            head.create_text(240, 126, text=title, fill="white", font=("Georgia", 19, "bold"), width=440, justify="center")
+            head.create_text(240, 126, text=title, fill="white", font=("Segoe UI Semibold", 19, "bold"), width=440, justify="center")
             head.create_text(240, 160, text=sub, fill=OLTIN_LIGHT, font=("Segoe UI", 10), width=440, justify="center")
             for i in range(4):
                 x0 = 240 - 4 * 11 + i * 22
@@ -1080,7 +1065,7 @@ class App:
             draw_head("Qanday ishlaymiz?", "Tarifni tanlang")
             card = tk.Frame(body, bg="white", padx=16, pady=12, highlightthickness=1, highlightbackground=OLTIN_LIGHT)
             card.pack(fill="x")
-            tk.Label(card, text="★  Hamroh Pro", bg="white", fg=LAZURI, font=("Georgia", 15, "bold")).pack(anchor="w")
+            tk.Label(card, text="★  Hamroh Pro", bg="white", fg=LAZURI, font=("Segoe UI Semibold", 15, "bold")).pack(anchor="w")
             tk.Label(card, text="Hech qanday kalit kerak emas. Hammasi tayyor.\n3 kun bepul sinab ko'ring.",
                      bg="white", fg=INK, font=("Segoe UI", 10), justify="left").pack(anchor="w", pady=(4, 0))
             st = tk.Label(card, text="", bg="white", fg=SIYOH_SOFT, font=("Segoe UI", 9), wraplength=380, justify="left")
