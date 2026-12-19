@@ -83,6 +83,8 @@ def after_brief():
 
 def after_tg():
     result["tg_done"] = app.chat.get("1.0", "end")
+    result["screen"] = app.explain_screen()
+    app.bot._handle({"chat": {"id": 99}, "text": "/ekran"})
     app.onboarding()  # tanishuv oynasi chizilishini tekshirish
     app.root.after(800, app.root.destroy)
 
@@ -94,6 +96,8 @@ assert result.get("tabs"), result
 assert "OK gemini" in result.get("brief", ""), result
 assert any("450 000" in t for t in result["tg"]), result["tg"]
 assert "✈ bloknotni och" in result["tg_done"], result["tg_done"][-300:]
+assert "OK" in result["screen"], result["screen"]
+print("ekran tushuntirish:", result["screen"][:60])
 print("telegram:", result["tg"][:3])
 print("vazifalar:", [(t["title"], t["status"]) for t in app.store.tasks()])
 print("SELFTEST OK")
