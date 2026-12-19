@@ -169,7 +169,19 @@ class MainActivity : Activity() {
 
     // ======================== Asosiy tuzilma ========================
     private fun buildUi(): View {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(T.bg) }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            // yuqorida iliq karamel nur
+            background = android.graphics.drawable.LayerDrawable(arrayOf(
+                android.graphics.drawable.ColorDrawable(T.bg),
+                android.graphics.drawable.GradientDrawable().apply {
+                    gradientType = android.graphics.drawable.GradientDrawable.RADIAL_GRADIENT
+                    colors = intArrayOf(T.glow, Color.TRANSPARENT)
+                    gradientRadius = dp(340).toFloat()
+                    setGradientCenter(0.15f, 0f)
+                },
+            ))
+        }
 
         // Yuqori panel: logotip, nom, holat, sozlamalar
         val top = LinearLayout(this).apply {
@@ -177,11 +189,14 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(16), dp(10), dp(8), dp(6))
         }
-        top.addView(Ui.logo(this, 34))
+        top.addView(Ui.logo(this, 38))
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
         titles.addView(Ui.text(this, "Hamroh", 19f, T.text, 700))
+        val whoRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL }
+        whoRow.addView(View(this).apply { background = Ui.oval(T.success) }, LinearLayout.LayoutParams(dp(7), dp(7)).apply { marginEnd = dp(6) })
         who = Ui.text(this, "", 12f, T.text2)
-        titles.addView(who)
+        whoRow.addView(who)
+        titles.addView(whoRow)
         top.addView(titles, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         top.addView(Ui.iconButton(this, R.drawable.ph_gear_six, "Sozlamalar") {
             startActivity(Intent(this, SettingsActivity::class.java))
@@ -200,12 +215,12 @@ class MainActivity : Activity() {
         val pill = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = Ui.shape(this@MainActivity, T.surface, 26, T.border)
-            setPadding(dp(16), 0, dp(4), 0)
-            minimumHeight = dp(52)
+            background = Ui.shape(this@MainActivity, T.surface, 27, T.border)
+            setPadding(dp(18), 0, dp(4), 0)
+            minimumHeight = dp(54)
         }
         input = EditText(this).apply {
-            hint = "Hamroh'ga yozing…"
+            hint = "Hamroh'dan so'rang…"
             textSize = 15f * Ui.scale(this@MainActivity)
             typeface = Ui.font(this@MainActivity)
             setTextColor(T.text)
@@ -219,32 +234,45 @@ class MainActivity : Activity() {
             }
         }
         pill.addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        pill.addView(Ui.iconButton(this, R.drawable.ph_microphone, "Ovoz bilan aytish", T.text2, size = 44) { startVoice() })
         bottom.addView(pill, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        sendBtn = Ui.iconButton(this, R.drawable.ph_paper_plane_right, "Yuborish", T.onPrimary, T.primary, 52) {
-            if (Agent.running) Agent.stop() else submit()
+        sendBtn = Ui.iconButton(this, R.drawable.ph_paper_plane_right, "Yuborish", Color.WHITE, null, 54) {
+            when {
+                Agent.running -> Agent.stop()
+                input.text.isBlank() -> startVoice()
+                else -> submit()
+            }
         }
-        bottom.addView(sendBtn, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginStart = dp(8) })
+        sendBtn.elevation = dp(6).toFloat()
+        bottom.addView(sendBtn, LinearLayout.LayoutParams(dp(54), dp(54)).apply { marginStart = dp(10) })
+        input.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
+            override fun afterTextChanged(e: android.text.Editable?) { if (!Agent.running) setSendState(false) }
+        })
         root.addView(bottom)
 
-        // Bo'limlar paneli
-        root.addView(Ui.divider(this))
+        // Bo'limlar paneli — suzib turgan kapsula
         tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(T.surface)
-            setPadding(dp(6), dp(6), dp(6), dp(8))
+            gravity = Gravity.CENTER_VERTICAL
+            background = Ui.shape(this@MainActivity, T.surface, 30, T.border)
+            elevation = dp(3).toFloat()
+            setPadding(dp(6), dp(6), dp(6), dp(6))
         }
-        root.addView(tabBar)
+        root.addView(tabBar, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(60)).apply {
+            leftMargin = dp(14); rightMargin = dp(14); bottomMargin = dp(12); topMargin = dp(2)
+        })
         return root
     }
 
     private fun setSendState(running: Boolean) {
         sendBtn.removeAllViews()
-        sendBtn.background = Ui.ripple(Ui.oval(if (running) T.danger else T.primary), Ui.oval(Color.WHITE))
-        sendBtn.contentDescription = if (running) "To'xtatish" else "Yuborish"
-        sendBtn.addView(Ui.icon(this, if (running) R.drawable.ph_stop else R.drawable.ph_paper_plane_right,
-            if (running) Color.WHITE else T.onPrimary, 22),
-            FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+        val voice = !running && input.text.isBlank()
+        sendBtn.background = Ui.ripple(
+            if (running) Ui.oval(T.danger) else Ui.gradient(this, intArrayOf(T.g1, T.g2), 0, oval = true), Ui.oval(Color.WHITE))
+        sendBtn.contentDescription = when { running -> "To'xtatish"; voice -> "Ovoz bilan aytish"; else -> "Yuborish" }
+        sendBtn.addView(Ui.icon(this, when { running -> R.drawable.ph_stop; voice -> R.drawable.ph_microphone; else -> R.drawable.ph_paper_plane_right },
+            Color.WHITE, 24), FrameLayout.LayoutParams(dp(24), dp(24), Gravity.CENTER))
     }
 
     private fun renderTabBar() {
@@ -254,32 +282,29 @@ class MainActivity : Activity() {
         shown.forEach { t ->
             val active = t.key == tab
             val item = LinearLayout(this).apply {
-                orientation = LinearLayout.VERTICAL
+                orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.CENTER
                 isClickable = true
                 isFocusable = true
-                background = Ui.ripple(null, Ui.shape(this@MainActivity, Color.WHITE, 16))
+                background = Ui.ripple(if (active) Ui.gradient(this@MainActivity, intArrayOf(T.g1, T.g2), 24) else null,
+                    Ui.shape(this@MainActivity, Color.WHITE, 24))
                 contentDescription = t.label + if (active) ", tanlangan" else ""
                 setOnClickListener { showTab(t.key) }
+                setPadding(dp(12), 0, dp(12), 0)
             }
-            val pillBox = FrameLayout(this).apply {
-                background = if (active) Ui.shape(this@MainActivity, T.accentSoft, 16) else null
-            }
-            pillBox.addView(Ui.icon(this, if (active) t.iconOn else t.icon, if (active) T.accent else T.text2, 22),
+            val iconBox = FrameLayout(this)
+            iconBox.addView(Ui.icon(this, if (active) t.iconOn else t.icon, if (active) Color.WHITE else T.text2, 22),
                 FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
-            if (t.key == "vazifalar" && waiting > 0) {
-                pillBox.addView(Ui.text(this, waiting.toString(), 10f, Color.WHITE, 700).apply {
+            if (t.key == "vazifalar" && waiting > 0 && !active) {
+                iconBox.addView(Ui.text(this, waiting.toString(), 9.5f, Color.WHITE, 700).apply {
                     gravity = Gravity.CENTER
                     background = Ui.shape(this@MainActivity, T.danger, 99)
-                    setPadding(dp(5), 0, dp(5), 0)
-                }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(16), Gravity.TOP or Gravity.END).apply { topMargin = dp(1); rightMargin = dp(6) })
+                    setPadding(dp(4), 0, dp(4), 0)
+                }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(15), Gravity.TOP or Gravity.END))
             }
-            item.addView(pillBox, LinearLayout.LayoutParams(dp(60), dp(32)))
-            item.addView(Ui.text(this, t.label, 11.5f, if (active) T.text else T.text2, if (active) 700 else 500).apply {
-                gravity = Gravity.CENTER
-                setPadding(0, dp(3), 0, 0)
-            })
-            tabBar.addView(item, LinearLayout.LayoutParams(0, dp(60), 1f))
+            item.addView(iconBox, LinearLayout.LayoutParams(dp(30), dp(30)))
+            if (active) item.addView(Ui.text(this, t.label, 13.5f, Color.WHITE, 600).apply { setPadding(dp(6), 0, 0, 0); maxLines = 1 })
+            tabBar.addView(item, LinearLayout.LayoutParams(0, dp(48), if (active) 1.6f else 1f))
         }
     }
 
@@ -324,16 +349,21 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun iconTile(res: Int, gold: Boolean) = FrameLayout(this).apply {
-        background = Ui.shape(this@MainActivity, if (gold) T.accentSoft else T.surface2, 12)
-        addView(Ui.icon(this@MainActivity, res, if (gold) T.accent else T.text, 20), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+    private fun iconTile(res: Int, gold: Boolean, colors: IntArray? = null) = FrameLayout(this).apply {
+        background = when {
+            colors != null -> Ui.gradient(this@MainActivity, colors, 14)
+            gold -> Ui.shape(this@MainActivity, T.accentSoft, 14)
+            else -> Ui.shape(this@MainActivity, T.surface2, 14)
+        }
+        addView(Ui.icon(this@MainActivity, res, if (colors != null) Color.WHITE else if (gold) T.accent else T.text, 20),
+            FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
     }
 
     private fun listCard(iconRes: Int, title: String, sub: String?, gold: Boolean = true, trailing: View? = null): LinearLayout {
         val c = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = Ui.shape(this@MainActivity, T.surface, 18, T.border)
+            background = Ui.shape(this@MainActivity, T.surface, 20, T.border)
             setPadding(dp(14), dp(12), dp(10), dp(12))
         }
         c.addView(iconTile(iconRes, gold), LinearLayout.LayoutParams(dp(40), dp(40)))
@@ -352,22 +382,26 @@ class MainActivity : Activity() {
             setPadding(0, dp(22), 0, dp(2))
         }
         r.addView(Ui.text(this, title, 16f, T.text, 700), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        if (right != null) r.addView(Ui.text(this, right, 12.5f, T.text2, 500))
+        if (right != null) r.addView(Ui.text(this, right, 12f, Color.WHITE, 700).apply {
+            gravity = Gravity.CENTER
+            background = Ui.shape(this@MainActivity, if (title == "Sizni kutmoqda") T.danger else T.accent, 99)
+            setPadding(dp(8), dp(1), dp(8), dp(1))
+        })
         col.addView(r)
     }
 
     // ======================== BUGUN ========================
     private fun greeting(): String {
         val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        val g = when (h) { in 5..10 -> "Xayrli tong"; in 11..16 -> "Xayrli kun"; in 17..22 -> "Xayrli kech"; else -> "Xayrli tun" }
+        val g = when (h) { in 5..10 -> "Xayrli tong"; in 11..16 -> "Salom"; in 17..22 -> "Xayrli kech"; else -> "Xayrli tun" }
         val n = Prefs.name(this)
-        return if (n.isBlank()) g else "$g,\n$n"
+        return if (n.isBlank()) g else "$g, $n"
     }
 
     private fun todayView(): View {
         val (scroll, col) = page()
-        col.addView(Ui.text(this, greeting(), 26f, T.text, 700).apply { setLineSpacing(0f, 1.1f); setPadding(0, dp(6), 0, 0) })
-        col.addView(Ui.text(this, Store.fmt(System.currentTimeMillis(), "EEEE, d MMMM"), 13f, T.text2).apply { setPadding(0, dp(4), 0, 0) })
+        col.addView(Ui.text(this, greeting(), 27f, T.text, 700).apply { setLineSpacing(0f, 1.1f); setPadding(0, dp(8), 0, 0); letterSpacing = -0.01f })
+        col.addView(Ui.text(this, "Bugun nima qilamiz? · " + Store.fmt(System.currentTimeMillis(), "d MMMM"), 14f, T.text2).apply { setPadding(0, dp(2), 0, 0) })
 
         // Ruxsatlar
         val missing = ArrayList<Pair<String, () -> Unit>>()
@@ -397,26 +431,45 @@ class MainActivity : Activity() {
             add(col, c, 16)
         }
 
-        // Kun xulosasi
-        val brief = Ui.card(this, T.accentSoft, null)
+        // Kun xulosasi — bosh karta (espresso → karamel)
+        val brief = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = Ui.gradient(this@MainActivity, T.hero, 26)
+            elevation = dp(6).toFloat()
+            setPadding(dp(18), dp(16), dp(18), dp(16))
+        }
         val at = Prefs.lastBriefAt(this)
         brief.addView(LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            addView(Ui.icon(this@MainActivity, R.drawable.ph_sun, T.accent, 18))
-            addView(Ui.text(this@MainActivity, "  KUN XULOSASI" + if (at > 0) " · ${Store.fmt(at, "HH:mm")}" else "", 12.5f, T.accent, 700))
-        })
+            background = Ui.shape(this@MainActivity, 0x2EFFFFFF, 99)
+            setPadding(dp(10), dp(4), dp(12), dp(4))
+            addView(Ui.icon(this@MainActivity, R.drawable.ph_sparkle, Color.WHITE, 15))
+            addView(Ui.text(this@MainActivity, "  Kun xulosasi" + if (at > 0) " · ${Store.fmt(at, "HH:mm")}" else "", 12f, Color.WHITE, 600))
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT))
         val briefText = Prefs.lastBrief(this)
-        val body = Ui.text(this, briefText.ifBlank { "Har kuni soat ${Prefs.briefTime(this)} da kun xulosasini tayyorlayman: uchrashuvlar, javob kutayotgan xabarlar va ishlar." }, 14.5f, T.text)
-        body.setPadding(0, dp(6), 0, 0)
+        val body = Ui.text(this, briefText.ifBlank { "Har kuni soat ${Prefs.briefTime(this)} da kun xulosasini tayyorlayman: uchrashuvlar, javob kutayotgan xabarlar va ishlar." },
+            16f, Color.WHITE, 600).apply { maxLines = 6; setPadding(0, dp(10), 0, 0) }
         brief.addView(body)
-        brief.addView(row(smallBtn(if (briefText.isBlank()) "Hozir tayyorla" else "Yangilash", Ui.Kind.SECONDARY) {
+        fun heroChip(label: String, solid: Boolean, onClick: () -> Unit) = Ui.text(this, label, 13.5f, if (solid) T.hero[1] else Color.WHITE, 600).apply {
+            gravity = Gravity.CENTER
+            background = Ui.ripple(Ui.shape(this@MainActivity, if (solid) 0xF2FFFFFF.toInt() else 0x2EFFFFFF, 99), Ui.shape(this@MainActivity, Color.WHITE, 99))
+            setPadding(dp(16), 0, dp(16), 0)
+            isClickable = true
+            setOnClickListener { onClick() }
+        }
+        val chips = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(0, dp(14), 0, 0) }
+        chips.addView(heroChip(if (briefText.isBlank()) "Hozir tayyorla" else "Yangilash", true) {
             body.text = "Tayyorlanmoqda…"
             Thread {
                 val t = try { Brief.run(applicationContext, notify = false) } catch (e: Exception) { "⚠ ${e.message}" }
                 runOnUiThread { if (tab == "bugun") showTab("bugun") else body.text = t }
             }.start()
-        }))
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)))
+        chips.addView(heroChip("Mijozlarga javob", false) {
+            onQuick(Q(0, "", "Telegramdagi javobsiz mijoz xabarlarini top va har biriga javob loyihasini tayyorla. Yuborishdan oldin so'ra."))
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)).apply { marginStart = dp(8) })
+        brief.addView(chips)
         add(col, brief, 16)
 
         // Sizni kutmoqda
@@ -460,26 +513,31 @@ class MainActivity : Activity() {
             Q(R.drawable.ph_desktop, "Kompyuterga", "Kompyuterda: "),
         )
         if (big) quick = quick.filter { it.label in setOf("Ekranga qara", "Tarjimon", "Ovozli xabar", "Xabarni tekshir", "Dori eslatmasi") }
+        val cols = if (big) 2 else 3
         var line: LinearLayout? = null
         quick.forEachIndexed { i, q ->
-            if (i % 2 == 0) {
+            if (i % cols == 0) {
                 val l = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                col.addView(l, Ui.lp(this, top = 8))
+                col.addView(l, Ui.lp(this, top = if (i == 0) 4 else 10))
                 line = l
             }
             val tile = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                background = Ui.ripple(Ui.shape(this@MainActivity, T.surface, 16, T.border), Ui.shape(this@MainActivity, Color.WHITE, 16))
-                setPadding(dp(12), dp(12), dp(12), dp(12))
+                background = Ui.ripple(Ui.shape(this@MainActivity, T.surface, 20, T.border), Ui.shape(this@MainActivity, Color.WHITE, 20))
+                setPadding(dp(12), dp(12), dp(10), dp(12))
                 isClickable = true
                 isFocusable = true
                 contentDescription = q.label
                 setOnClickListener { onQuick(q) }
             }
-            tile.addView(iconTile(q.icon, q.gold), LinearLayout.LayoutParams(dp(36), dp(36)))
-            tile.addView(Ui.text(this, q.label, 13.5f, T.text, 600).apply { setPadding(0, dp(8), 0, 0) })
-            line?.addView(tile, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (i % 2 == 1) marginStart = dp(8) })
+            val tl = iconTile(q.icon, false, T.tiles[i % T.tiles.size]).apply { elevation = dp(3).toFloat() }
+            tile.addView(tl, LinearLayout.LayoutParams(dp(42), dp(42)))
+            tile.addView(Ui.text(this, q.label, 12.5f, T.text, 600).apply { setPadding(0, dp(9), 0, 0); maxLines = 2; setLineSpacing(0f, 1.1f) })
+            line?.addView(tile, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply { if (i % cols != 0) marginStart = dp(10) })
         }
+        // oxirgi qatorni tekislash
+        val rest = quick.size % cols
+        if (rest != 0) repeat(cols - rest) { line?.addView(View(this), LinearLayout.LayoutParams(0, 1, 1f).apply { marginStart = dp(10) }) }
 
         // Rejalashtirilgan
         val scheduled = Store.tasks(this).filter { it.status == Store.SCHEDULED }.sortedBy { it.nextAt }.take(6)
@@ -549,7 +607,7 @@ class MainActivity : Activity() {
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(4), dp(10), 0, 0)
         }
-        r.addView(View(this).apply { background = Ui.oval(T.accent) }, LinearLayout.LayoutParams(dp(7), dp(7)))
+        r.addView(Ui.logo(this, 24), LinearLayout.LayoutParams(dp(24), dp(24)))
         val tv = Ui.text(this, text, 13.5f, T.text2).apply { setPadding(dp(8), 0, 0, 0) }
         r.addView(tv)
         list.addView(r)
@@ -562,8 +620,8 @@ class MainActivity : Activity() {
         val list = chatList ?: return null
         val tv = Ui.text(this, text, 15f, if (user) T.onUserBubble else T.text).apply {
             setTextIsSelectable(true)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
-            background = if (user) Ui.shape(this@MainActivity, T.userBubble, 18) else Ui.shape(this@MainActivity, T.surface, 18, T.border)
+            setPadding(dp(15), dp(11), dp(15), dp(11))
+            background = if (user) Ui.gradient(this@MainActivity, intArrayOf(T.g1, T.g2), 20) else Ui.shape(this@MainActivity, T.surface, 20, T.border)
         }
         list.addView(tv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             gravity = if (user) Gravity.END else Gravity.START

@@ -18,10 +18,10 @@ import store as st  # noqa: E402
 import telegram_bot as tg  # noqa: E402
 from pc import Computer  # noqa: E402
 
-# Dizayn: «toza qora-oltin» — iliq oq fon, qora matn, oltin urg'u (eski nomlar saqlangan)
-LAZURI, LAZURI_DARK, FIRUZA, OLTIN, OLTIN_LIGHT = "#1C1917", "#1C1917", "#A16207", "#A16207", "#E7E5E4"
-ANOR, QOGOZ, SIYOH, SIYOH_SOFT = "#B91C1C", "#FAFAF9", "#1C1917", "#57534E"
-GOLD, ACCENT_SOFT, SURFACE2 = "#C9A227", "#FEF7E6", "#F5F5F4"
+# Dizayn: «qahva-bej» — iliq oq fon, qora matn, oltin urg'u (eski nomlar saqlangan)
+LAZURI, LAZURI_DARK, FIRUZA, OLTIN, OLTIN_LIGHT = "#6F4E37", "#3B2A20", "#8C5A3C", "#8C5A3C", "#E6D7C6"
+ANOR, QOGOZ, SIYOH, SIYOH_SOFT = "#B4442F", "#F5EDE3", "#2B1E16", "#7A6656"
+GOLD, ACCENT_SOFT, SURFACE2 = "#C08552", "#F1E2D0", "#EFE4D6"
 GREEN, LIME, CORAL, BG, INK = LAZURI, OLTIN_LIGHT, FIRUZA, QOGOZ, SIYOH
 
 
@@ -97,10 +97,9 @@ class App:
         self.header = tk.Canvas(self.root, height=78, bg=BG, highlightthickness=0)
         self.header.pack(fill="x")
         self.header.bind("<Configure>", self._draw_header)
-        self.header.create_polygon(star_points(38, 39, 20, 14), fill=GOLD, outline="")
-        self.header.create_polygon(star_points(38, 39, 14.8, 10.4), fill=INK, outline="")
-        self.header.create_polygon(star_points(38, 39, 9.2, 6.4), fill=GOLD, outline="")
-        self.header.create_oval(35, 36, 41, 42, fill=BG, outline="")
+        for i, col in enumerate(("#3B2A20", "#6F4E37", "#8C5A3C", "#C08552", "#D9B99B")):
+            self.header.create_arc(18, 19, 58, 59, start=200 + i * 72, extent=73, fill=col, outline="")
+        self.header.create_oval(27, 26, 41, 38, fill="#EBDCCB", outline="")
         self.title_id = self.header.create_text(68, 30, text="Hamroh", anchor="w", fill=INK,
                                                 font=("Segoe UI Semibold", 18))
         self.who_id = self.header.create_text(68, 54, text="", anchor="w", fill=SIYOH_SOFT, font=("Segoe UI", 9))
@@ -399,8 +398,8 @@ class App:
             active = key == self.tab
             text = label + (f" ({waiting})" if key == "vazifalar" and waiting else "")
             tk.Button(self.tabbar, text=text, command=lambda k=key: self.show_tab(k), relief="flat", cursor="hand2",
-                      bg=ACCENT_SOFT if active else "white", fg=OLTIN if active else SIYOH_SOFT,
-                      activebackground=ACCENT_SOFT, activeforeground=OLTIN, bd=0,
+                      bg=LAZURI if active else "white", fg="white" if active else SIYOH_SOFT,
+                      activebackground=FIRUZA, activeforeground="white", bd=0,
                       font=("Segoe UI Semibold" if active else "Segoe UI", 10), pady=8
                       ).pack(side="left", fill="x", expand=True, padx=2)
 

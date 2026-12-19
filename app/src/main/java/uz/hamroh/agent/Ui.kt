@@ -41,25 +41,47 @@ object T {
     var success = 0; private set
     var userBubble = 0; private set
     var onUserBubble = 0; private set
+    /** Gradiyent: tugmalar, foydalanuvchi xabari, faol menyu. */
+    var g1 = 0; private set
+    var g2 = 0; private set
+    /** Bosh karta (kun xulosasi) gradiyenti. */
+    var hero = IntArray(3); private set
+    var glow = 0; private set
+
+    /** Tezkor ishlar ikonkalari uchun iliq ranglar juftliklari. */
+    val tiles = listOf(
+        intArrayOf(0xFF6F4E37.toInt(), 0xFFA47148.toInt()),
+        intArrayOf(0xFF8C6A4F.toInt(), 0xFFC9A27E.toInt()),
+        intArrayOf(0xFFC08552.toInt(), 0xFFE0A96D.toInt()),
+        intArrayOf(0xFF7A8450.toInt(), 0xFFA3A86B.toInt()),
+        intArrayOf(0xFF9C5B4A.toInt(), 0xFFC88A6E.toInt()),
+        intArrayOf(0xFFB7814A.toInt(), 0xFFDDB27C.toInt()),
+    )
 
     private fun c(s: String) = Color.parseColor(s)
 
     fun init(ctx: Context) {
         dark = (ctx.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES
         if (!dark) {
-            bg = c("#FAFAF9"); surface = c("#FFFFFF"); surface2 = c("#F5F5F4"); border = c("#E7E5E4")
-            text = c("#1C1917"); text2 = c("#57534E")
-            primary = c("#1C1917"); onPrimary = c("#FFFFFF")
-            accent = c("#A16207"); accentSoft = c("#FEF7E6"); onAccent = c("#FFFFFF")
-            danger = c("#B91C1C"); dangerSoft = c("#FEF2F2"); success = c("#15803D")
-            userBubble = c("#1C1917"); onUserBubble = c("#FFFFFF")
+            bg = c("#F5EDE3"); surface = c("#FFFCF7"); surface2 = c("#EFE4D6"); border = c("#E6D7C6")
+            text = c("#2B1E16"); text2 = c("#7A6656")
+            primary = c("#6F4E37"); onPrimary = c("#FFFFFF")
+            accent = c("#8C5A3C"); accentSoft = c("#F1E2D0"); onAccent = c("#FFFFFF")
+            danger = c("#B4442F"); dangerSoft = c("#F7E3DC"); success = c("#5E7A3A")
+            userBubble = c("#6F4E37"); onUserBubble = c("#FFFFFF")
+            g1 = c("#6F4E37"); g2 = c("#A47148")
+            hero = intArrayOf(c("#3B2A20"), c("#6F4E37"), c("#B07A4F"))
+            glow = c("#33C08552")
         } else {
-            bg = c("#0C0A09"); surface = c("#1C1917"); surface2 = c("#292524"); border = c("#3A3532")
-            text = c("#F5F5F4"); text2 = c("#A8A29E")
-            primary = c("#F5F5F4"); onPrimary = c("#1C1917")
-            accent = c("#D4A017"); accentSoft = c("#2A2210"); onAccent = c("#1C1917")
-            danger = c("#F87171"); dangerSoft = c("#2A1414"); success = c("#4ADE80")
-            userBubble = c("#D4A017"); onUserBubble = c("#1C1917")
+            bg = c("#17110D"); surface = c("#221A14"); surface2 = c("#2C221B"); border = c("#3A2E25")
+            text = c("#F5EDE3"); text2 = c("#B8A595")
+            primary = c("#C08552"); onPrimary = c("#1A120D")
+            accent = c("#D9B99B"); accentSoft = c("#2E2219"); onAccent = c("#1A120D")
+            danger = c("#E57A62"); dangerSoft = c("#3A1F18"); success = c("#A3B86B")
+            userBubble = c("#8C5A3C"); onUserBubble = c("#FFFFFF")
+            g1 = c("#8C5A3C"); g2 = c("#C08552")
+            hero = intArrayOf(c("#3B2A20"), c("#6F4E37"), c("#B07A4F"))
+            glow = c("#40C08552")
         }
     }
 }
@@ -98,6 +120,11 @@ object Ui {
         if (stroke != null) setStroke(dp(c, strokeW), stroke)
     }
 
+    fun gradient(c: Context, colors: IntArray, radius: Int, oval: Boolean = false): GradientDrawable =
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+            if (oval) shape = GradientDrawable.OVAL else cornerRadius = dp(c, radius).toFloat()
+        }
+
     fun oval(color: Int): GradientDrawable = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(color) }
 
     /** Bosilganda ko'rinadigan to'lqin (tap feedback). */
@@ -130,7 +157,7 @@ object Ui {
 
     fun button(c: Context, label: String, kind: Kind = Kind.PRIMARY, iconRes: Int? = null, height: Int = 52, onClick: () -> Unit): LinearLayout {
         val (bg, fg, stroke) = when (kind) {
-            Kind.PRIMARY -> Triple(T.primary, T.onPrimary, null)
+            Kind.PRIMARY -> Triple(T.primary, Color.WHITE, null)
             Kind.ACCENT -> Triple(T.accent, T.onAccent, null)
             Kind.SECONDARY -> Triple(T.surface, T.text, T.border)
             Kind.GHOST -> Triple(Color.TRANSPARENT, T.text, null)
@@ -141,7 +168,8 @@ object Ui {
             gravity = Gravity.CENTER
             setPadding(dp(c, 18), 0, dp(c, 18), 0)
             minimumHeight = dp(c, 48)
-            background = ripple(shape(c, bg, 14, stroke), shape(c, Color.WHITE, 14))
+            val base = if (kind == Kind.PRIMARY) gradient(c, intArrayOf(T.g1, T.g2), 16) else shape(c, bg, 16, stroke)
+            background = ripple(base, shape(c, Color.WHITE, 16))
             isClickable = true
             isFocusable = true
             contentDescription = label
@@ -157,7 +185,7 @@ object Ui {
 
     fun card(c: Context, fill: Int = T.surface, stroke: Int? = T.border, pad: Int = 16): LinearLayout = LinearLayout(c).apply {
         orientation = LinearLayout.VERTICAL
-        background = shape(c, fill, 18, stroke)
+        background = shape(c, fill, 20, stroke)
         setPadding(dp(c, pad), dp(c, pad - 2), dp(c, pad), dp(c, pad - 2))
     }
 
@@ -219,7 +247,7 @@ object Ui {
             }
             is android.widget.Button -> {
                 val (bg, fg, stroke) = when (v.tag) {
-                    "primary" -> Triple(T.primary, T.onPrimary, null)
+                    "primary" -> Triple(T.primary, Color.WHITE, null)
                     "accent" -> Triple(T.accent, T.onAccent, null)
                     else -> Triple(T.surface, T.text, T.border)
                 }
@@ -243,10 +271,32 @@ object Ui {
         }
     }
 
-    /** Logotip: oltin girih yulduzi (milliy ruh). */
+    /** Logotip: qahva rangidagi «tirik» shar. */
     fun logo(c: Context, size: Int = 36): View = View(c).apply {
-        background = StarDrawable()
+        background = OrbDrawable()
         layoutParams = LinearLayout.LayoutParams(dp(c, size), dp(c, size))
         importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
+}
+
+/** Hamroh shari: aylana gradiyent (espresso → karamel → sut) va yumshoq yaltiroq. */
+class OrbDrawable : Drawable() {
+    private val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    private val shine = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG)
+    override fun draw(canvas: android.graphics.Canvas) {
+        val cx = bounds.exactCenterX(); val cy = bounds.exactCenterY()
+        val r = minOf(bounds.width(), bounds.height()) / 2f
+        val cols = intArrayOf(0xFF3B2A20.toInt(), 0xFF8C5A3C.toInt(), 0xFFD9B99B.toInt(), 0xFFC08552.toInt(), 0xFF3B2A20.toInt())
+        p.shader = android.graphics.SweepGradient(cx, cy, cols, null).also {
+            val m = android.graphics.Matrix(); m.setRotate(200f, cx, cy); it.setLocalMatrix(m)
+        }
+        canvas.drawCircle(cx, cy, r, p)
+        shine.shader = android.graphics.RadialGradient(cx - r * 0.35f, cy - r * 0.4f, r * 0.9f,
+            intArrayOf(0x88FFFFFF.toInt(), 0x00FFFFFF), null, android.graphics.Shader.TileMode.CLAMP)
+        canvas.drawCircle(cx, cy, r, shine)
+    }
+    override fun setAlpha(alpha: Int) {}
+    override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {}
+    @Deprecated("Deprecated in Java")
+    override fun getOpacity() = android.graphics.PixelFormat.TRANSLUCENT
 }
