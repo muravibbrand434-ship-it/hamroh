@@ -4,12 +4,13 @@ import json
 import time
 from datetime import datetime
 
+import cloud
 import llm
 
 MAX_STEPS = 40
 
-SYSTEM = """Sen Hamroh — foydalanuvchining shaxsiy yordamchisisan. Sen uning Windows kompyuterida ishlaysan va kompyuterni boshqara olasan.
-Hozirgi vaqt: {now}.
+SYSTEM = """Sen Hamroh — {name}ning shaxsiy yordamchisisan. Sen uning Windows kompyuterida ishlaysan va kompyuterni boshqara olasan.
+Hozirgi vaqt: {now}. Foydalanuvchining ismi: {name}. Asosiy til: {lang} — "javob" shu tilda bo'lsin (foydalanuvchi boshqa tilda yozsa, o'sha tilda).
 
 Har qadamda senga faol oynadagi elementlar ro'yxati beriladi: [raqam] tur "nom" @(x,y). Ko'pincha ekran rasmi ham beriladi.
 Sen faqat BITTA JSON obyekt bilan javob berasan. JSON'dan oldin ham, keyin ham boshqa matn yozma.
@@ -76,11 +77,23 @@ class Agent:
         self.memory = self.memory[-20:]
 
     def run(self, cfg, task):
-        prov = cfg.get("provider", "claude")
-        key = cfg.get("keys", {}).get(prov, "")
-        if not key:
-            return "Avval Sozlamalarda AI kalitini kiriting."
-        model = cfg.get("models", {}).get(prov) or llm.DEFAULT_MODELS[prov]
+        prov = cfg.get("provider", "hamroh")
+        if prov == "hamroh":
+            if not cfg.get("token"):
+                return "Avval Sozlamalarda Hamroh Pro'ni ulang."
+
+            def ask(system, msgs, shot):
+                return cloud.chat(cfg, system, msgs, shot)
+        else:
+            key = cfg.get("keys", {}).get(prov, "")
+            if not key:
+                return "Avval Sozlamalarda AI kalitini kiriting."
+            model = cfg.get("models", {}).get(prov) or llm.DEFAULT_MODELS[prov]
+
+            def ask(system, msgs, shot):
+                return llm.complete(prov, key, model, system, msgs, shot)
+        name = cfg.get("name") or "foydalanuvchi"
+        lang = {"uz": "o'zbek (lotin yozuvida)", "ru": "rus", "en": "ingliz"}.get(cfg.get("lang", "uz"), "o'zbek")
         self.running, self.stop_requested = True, False
         steps, bad, hidden = [], 0, False
         try:
@@ -95,8 +108,8 @@ class Agent:
                     obs += "Qilingan qadamlar:\n" + "\n".join("- " + s for s in steps[-15:]) + "\n\n"
                 obs += f"Ekran: {w}x{h}. Rasm kengligi 1280 ga kichraytirilgan.\nHOZIRGI EKRAN:\n{screen}\n\nKeyingi BITTA amalni JSON qilib ber."
                 msgs = self.memory[-12:] + [{"role": "user", "text": obs}]
-                system = SYSTEM.format(now=datetime.now().strftime("%Y-%m-%d %H:%M, %A"))
-                reply = llm.complete(prov, key, model, system, msgs, shot)
+                system = SYSTEM.format(now=datetime.now().strftime("%Y-%m-%d %H:%M, %A"), name=name, lang=lang)
+                reply = ask(system, msgs, shot)
                 a = parse(reply)
                 if a is None:
                     bad += 1
@@ -123,7 +136,7 @@ class Agent:
                 steps.append(f"{act} {detail} → {'bajarildi' if ok else 'BAJARILMADI'}")
                 time.sleep(2.0 if act == "ochish" else 1.0)
             return "Vazifa juda uzun bo'lib ketdi, to'xtatdim. Qisqaroq qilib qayta ayting."
-        except llm.LlmError as e:
+        except (llm.LlmError, cloud.CloudError) as e:
             return str(e)
         except Exception as e:
             if type(e).__name__ == "FailSafeException":

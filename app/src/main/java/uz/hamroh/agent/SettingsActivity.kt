@@ -69,18 +69,75 @@ class SettingsActivity : Activity() {
         spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Prefs.PROVIDERS.map { Prefs.NAMES.getValue(it) })
         col.addView(spinner)
 
-        col.addView(label("API kalit"))
+        // --- Hamroh Pro bo'limi ---
+        val proBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val proStatus = TextView(this).apply { textSize = 15f; setTextColor(Milliy.LAZURI); setPadding(0, dp(10), 0, 0) }
+        proBox.addView(proStatus)
+        proBox.addView(label("Faollashtirish kodi"))
+        val codeField = field().apply {
+            hint = "HAMROH-XXXX-XXXX"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+        }
+        proBox.addView(codeField)
+        val activate = Button(this).apply {
+            text = "Faollashtirish"
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = GradientDrawable().apply { setColor(Milliy.FIRUZA); cornerRadius = dp(14).toFloat() }
+        }
+        proBox.addView(activate, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(10) })
+        proBox.addView(label("Server manzili"))
+        val serverField = field().apply {
+            setText(Prefs.serverUrl(this@SettingsActivity))
+            hint = "Avtomatik aniqlanadi"
+            textSize = 14f
+        }
+        proBox.addView(serverField)
+        col.addView(proBox)
+
+        fun loadPro() {
+            proStatus.text = "Holat tekshirilmoqda…"
+            Thread {
+                val msg = try {
+                    if (Prefs.token(this).isBlank()) "Hali ulanmagan. Saqlang — 3 kunlik bepul sinov boshlanadi."
+                    else HamrohCloud.me(this).let { st ->
+                        when {
+                            !st.active -> "Obuna tugagan. ${st.priceText}. Kod olish: ${st.contact}"
+                            st.plan == "pro" -> "Hamroh Pro faol · ${st.daysLeft} kun qoldi"
+                            else -> "Bepul sinov · ${st.daysLeft} kun qoldi. ${st.priceText}. Kod: ${st.contact}"
+                        }
+                    }
+                } catch (e: Exception) { "⚠ ${e.message}" }
+                runOnUiThread { proStatus.text = msg }
+            }.start()
+        }
+        activate.setOnClickListener {
+            val c = codeField.text.toString().trim()
+            if (c.isEmpty()) { codeField.error = "Kodni kiriting"; return@setOnClickListener }
+            if (serverField.text.isNotBlank()) Prefs.setServerUrl(this, serverField.text.toString())
+            proStatus.text = "Tekshirilmoqda…"
+            Thread {
+                val msg = try {
+                    val st = HamrohCloud.activate(this, c)
+                    "✓ Pro faollashdi · ${st.daysLeft} kun"
+                } catch (e: Exception) { "⚠ ${e.message}" }
+                runOnUiThread { proStatus.text = msg }
+            }.start()
+        }
+
+        val keyBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        col.addView(keyBox)
+        keyBox.addView(label("API kalit"))
         val key = field().apply {
             inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
             hint = "Kalitni shu yerga qo'ying"
         }
-        col.addView(key)
+        keyBox.addView(key)
+        keyBox.addView(label("Model"))
+        val model = field()
+        keyBox.addView(model)
         val help = TextView(this).apply { textSize = 13f; setTextColor(Milliy.SIYOH_SOFT); setPadding(0, dp(6), 0, 0) }
         col.addView(help)
-
-        col.addView(label("Model"))
-        val model = field()
-        col.addView(model)
 
         val speak = CheckBox(this).apply {
             text = "Javoblarni ovoz bilan o'qib berish"
@@ -95,9 +152,14 @@ class SettingsActivity : Activity() {
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
             override fun onItemSelected(p: AdapterView<*>?, v: View?, pos: Int, id: Long) {
                 val prov = Prefs.PROVIDERS[pos]
-                key.setText(Prefs.key(this@SettingsActivity, prov))
-                model.setText(Prefs.model(this@SettingsActivity, prov))
-                help.text = "Kalitni olish: " + Prefs.KEY_HELP[prov]
+                val isPro = prov == "hamroh"
+                proBox.visibility = if (isPro) View.VISIBLE else View.GONE
+                keyBox.visibility = if (isPro) View.GONE else View.VISIBLE
+                if (!isPro) {
+                    key.setText(Prefs.key(this@SettingsActivity, prov))
+                    model.setText(Prefs.model(this@SettingsActivity, prov))
+                } else loadPro()
+                help.text = Prefs.KEY_HELP[prov]
             }
             override fun onNothingSelected(p: AdapterView<*>?) {}
         }
@@ -108,8 +170,23 @@ class SettingsActivity : Activity() {
             background = GradientDrawable().apply { setColor(green); cornerRadius = dp(14).toFloat() }
             setOnClickListener {
                 val prov = Prefs.PROVIDERS[spinner.selectedItemPosition]
-                Prefs.save(this@SettingsActivity, prov, key.text.toString(), model.text.toString(), speak.isChecked)
-                Toast.makeText(this@SettingsActivity, "Saqlandi", Toast.LENGTH_SHORT).show()
+                val ctx = this@SettingsActivity
+                Prefs.save(ctx, prov, key.text.toString(), model.text.toString(), speak.isChecked)
+                if (prov == "hamroh") {
+                    if (serverField.text.isNotBlank()) Prefs.setServerUrl(ctx, serverField.text.toString())
+                    if (Prefs.token(ctx).isBlank()) {
+                        proStatus.text = "Ulanmoqda…"
+                        Thread {
+                            val err = try { HamrohCloud.register(ctx); null } catch (e: Exception) { e.message }
+                            runOnUiThread {
+                                if (err == null) { Toast.makeText(ctx, "Bepul sinov boshlandi", Toast.LENGTH_LONG).show(); finish() }
+                                else proStatus.text = "⚠ $err"
+                            }
+                        }.start()
+                        return@setOnClickListener
+                    }
+                }
+                Toast.makeText(ctx, "Saqlandi", Toast.LENGTH_SHORT).show()
                 finish()
             }
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)).apply { topMargin = dp(24) })

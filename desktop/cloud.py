@@ -1,0 +1,80 @@
+"""Hamroh Pro serveri bilan aloqa (kompyuter ilovasi uchun)."""
+
+import json
+import platform
+import urllib.error
+import urllib.request
+
+SERVER_INFO = "https://raw.githubusercontent.com/muravibbrand434-ship-it/hamroh/main/server.json"
+
+
+class CloudError(Exception):
+    pass
+
+
+def server_url(cfg, refresh=False):
+    saved = (cfg.get("server") or "").strip().rstrip("/")
+    if saved and not refresh:
+        return saved
+    try:
+        with urllib.request.urlopen(SERVER_INFO, timeout=10) as r:
+            url = (json.loads(r.read().decode("utf-8")).get("url") or "").strip().rstrip("/")
+        if url:
+            cfg["server"] = url
+            return url
+    except Exception:
+        pass
+    return saved
+
+
+def _call(url, body=None, token=None):
+    data = json.dumps(body).encode("utf-8") if body is not None else None
+    req = urllib.request.Request(url, data=data, method="POST" if body is not None else "GET")
+    req.add_header("Content-Type", "application/json")
+    if token:
+        req.add_header("X-Hamroh-Token", token)
+    try:
+        with urllib.request.urlopen(req, timeout=90) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except urllib.error.HTTPError as e:
+        try:
+            msg = json.loads(e.read().decode("utf-8")).get("error")
+        except Exception:
+            msg = None
+        raise CloudError(msg or f"Server xatosi ({e.code})")
+    except urllib.error.URLError:
+        raise CloudError("Serverga ulanib bo'lmadi. Internetni tekshiring yoki birozdan keyin urinib ko'ring.")
+
+
+def register(cfg):
+    base = server_url(cfg, refresh=True)
+    if not base:
+        raise CloudError("Server manzili topilmadi. Sozlamalarda kiriting.")
+    r = _call(base + "/v1/register", {"name": cfg.get("name", ""), "platform": "windows " + platform.release()})
+    cfg["token"] = r["token"]
+    cfg["provider"] = "hamroh"
+    return r
+
+
+def activate(cfg, code):
+    if not cfg.get("token"):
+        register(cfg)
+    return _call(server_url(cfg) + "/v1/activate", {"token": cfg["token"], "code": code.strip()})
+
+
+def me(cfg):
+    return _call(server_url(cfg) + "/v1/me", token=cfg.get("token"))
+
+
+def chat(cfg, system, msgs, image=None):
+    body = {"token": cfg.get("token"), "system": system, "msgs": msgs}
+    if image:
+        body["image"] = image
+    base = server_url(cfg)
+    try:
+        return _call(base + "/v1/chat", body).get("text", "")
+    except CloudError:
+        fresh = server_url(cfg, refresh=True)
+        if fresh and fresh != base:
+            return _call(fresh + "/v1/chat", body).get("text", "")
+        raise

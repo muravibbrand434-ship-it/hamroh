@@ -2,42 +2,65 @@ package uz.hamroh.agent
 
 import android.content.Context
 
-/** Sozlamalar: qaysi AI, kalit, model. Telefonning o'zida saqlanadi. */
+/** Sozlamalar: foydalanuvchi, til, tarif, AI. Telefonning o'zida saqlanadi. */
 object Prefs {
-    val PROVIDERS = listOf("claude", "gemini", "openai", "zhipu")
+    /** "hamroh" — Hamroh Pro (kalitsiz, bizning server orqali). Qolganlari — o'z kaliti bilan. */
+    val PROVIDERS = listOf("hamroh", "claude", "gemini", "openai", "zhipu")
     val NAMES = mapOf(
-        "claude" to "Claude (Anthropic)",
-        "gemini" to "Gemini (Google)",
-        "openai" to "ChatGPT (OpenAI)",
-        "zhipu" to "Zhipu GLM (Xitoy)",
+        "hamroh" to "Hamroh Pro (kalit kerak emas)",
+        "claude" to "Claude (o'z kalitim)",
+        "gemini" to "Gemini (o'z kalitim)",
+        "openai" to "ChatGPT (o'z kalitim)",
+        "zhipu" to "Zhipu GLM (o'z kalitim)",
     )
     val DEFAULT_MODELS = mapOf(
+        "hamroh" to "",
         "claude" to "claude-sonnet-5-5",
         "gemini" to "gemini-2.5-flash",
         "openai" to "gpt-4o",
         "zhipu" to "glm-4.5v",
     )
     val KEY_HELP = mapOf(
-        "claude" to "console.anthropic.com → API Keys",
-        "gemini" to "aistudio.google.com → Get API key",
-        "openai" to "platform.openai.com → API keys",
-        "zhipu" to "z.ai → API Keys",
+        "hamroh" to "Kalit kerak emas. Sinov muddati tugagach, faollashtirish kodini kiritasiz.",
+        "claude" to "Kalitni olish: console.anthropic.com → API Keys",
+        "gemini" to "Kalitni olish: aistudio.google.com → Get API key",
+        "openai" to "Kalitni olish: platform.openai.com → API keys",
+        "zhipu" to "Kalitni olish: z.ai → API Keys",
     )
+    val LANGS = listOf("uz", "ru", "en")
+    val LANG_NAMES = mapOf("uz" to "O'zbekcha", "ru" to "Русский", "en" to "English")
+    val LANG_PROMPT = mapOf("uz" to "o'zbek (lotin yozuvida)", "ru" to "rus", "en" to "ingliz")
 
     private fun sp(c: Context) = c.getSharedPreferences("hamroh", Context.MODE_PRIVATE)
 
-    fun provider(c: Context): String = sp(c).getString("provider", "claude") ?: "claude"
-    fun key(c: Context, p: String = provider(c)): String = sp(c).getString("key_$p", "") ?: ""
+    fun provider(c: Context): String = sp(c).getString("provider", "hamroh") ?: "hamroh"
+    fun key(c: Context, p: String = provider(c)): String =
+        if (p == "hamroh") token(c) else sp(c).getString("key_$p", "") ?: ""
     fun model(c: Context, p: String = provider(c)): String =
         sp(c).getString("model_$p", null)?.takeIf { it.isNotBlank() } ?: DEFAULT_MODELS.getValue(p)
     fun speak(c: Context): Boolean = sp(c).getBoolean("speak", true)
 
+    fun name(c: Context): String = sp(c).getString("name", "") ?: ""
+    fun lang(c: Context): String = sp(c).getString("lang", "uz") ?: "uz"
+    fun onboarded(c: Context): Boolean = sp(c).getBoolean("onboarded", false)
+    fun token(c: Context): String = sp(c).getString("token", "") ?: ""
+    fun serverUrl(c: Context): String = sp(c).getString("server", "") ?: ""
+
+    fun setName(c: Context, v: String) = sp(c).edit().putString("name", v.trim()).apply()
+    fun setLang(c: Context, v: String) = sp(c).edit().putString("lang", v).apply()
+    fun setOnboarded(c: Context, v: Boolean) = sp(c).edit().putBoolean("onboarded", v).apply()
+    fun setToken(c: Context, v: String) = sp(c).edit().putString("token", v).apply()
+    fun setServerUrl(c: Context, v: String) = sp(c).edit().putString("server", v.trim().trimEnd('/')).apply()
+    fun setProvider(c: Context, v: String) = sp(c).edit().putString("provider", v).apply()
+
     fun save(c: Context, provider: String, key: String, model: String, speak: Boolean) {
-        sp(c).edit()
-            .putString("provider", provider)
-            .putString("key_$provider", key.trim())
-            .putString("model_$provider", model.trim())
-            .putBoolean("speak", speak)
-            .apply()
+        val e = sp(c).edit().putString("provider", provider).putBoolean("speak", speak)
+        if (provider != "hamroh") {
+            e.putString("key_$provider", key.trim()).putString("model_$provider", model.trim())
+        }
+        e.apply()
     }
+
+    /** AI ishlashga tayyormi (kalit yoki Pro token bor). */
+    fun ready(c: Context): Boolean = key(c).isNotBlank() && (provider(c) != "hamroh" || serverUrl(c).isNotBlank())
 }

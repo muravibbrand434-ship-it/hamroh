@@ -36,6 +36,7 @@ class MainActivity : Activity() {
     private lateinit var who: TextView
 
     companion object {
+        const val EXTRA_TASK = "hamroh_task"
         private const val REQ_VOICE = 7
         private var askedSetup = false
         private val history = ArrayList<Pair<Boolean, String>>() // (foydalanuvchimi, matn)
@@ -49,11 +50,17 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (!Prefs.onboarded(this)) {
+            startActivity(Intent(this, OnboardingActivity::class.java))
+            finish()
+            return
+        }
         Voice.init(this)
         window.statusBarColor = Milliy.LAZURI_DARK
         setContentView(buildUi())
         if (history.isEmpty()) {
-            history.add(false to "Salom! Men Hamroh — shaxsiy yordamchingizman. Nima qilay? Masalan: «Telegramda onamga ertaga boraman deb yoz» yoki «shu inglizcha xatni tarjima qil».")
+            val n = Prefs.name(this)
+            history.add(false to "Salom${if (n.isNotBlank()) ", $n" else ""}! Men Hamroh — shaxsiy yordamchingizman. Nima qilay? Masalan: «Telegramda onamga ertaga boraman deb yoz» yoki «shu inglizcha xatni tarjima qil».")
         }
         history.forEach { addBubble(it.first, it.second, save = false) }
         handleIntent(intent)
@@ -67,16 +74,40 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         banner.visibility = if (HamrohService.instance == null) View.VISIBLE else View.GONE
-        val key = Prefs.key(this)
-        who.text = if (key.isBlank()) "AI ulanmagan" else Prefs.NAMES[Prefs.provider(this)] + " ulangan"
-        if (key.isBlank() && !askedSetup) {
+        refreshWho()
+        if (!Prefs.ready(this) && !askedSetup) {
             askedSetup = true
             startActivity(Intent(this, SettingsActivity::class.java))
         }
     }
 
+    private fun refreshWho() {
+        if (!Prefs.ready(this)) { who.text = "AI ulanmagan — Sozlamalarni oching"; return }
+        val p = Prefs.provider(this)
+        if (p != "hamroh") { who.text = Prefs.NAMES[p]; return }
+        who.text = "Hamroh Pro"
+        Thread {
+            try {
+                val s = HamrohCloud.me(applicationContext)
+                runOnUiThread {
+                    who.text = when {
+                        !s.active -> "Obuna tugagan — kod kiriting"
+                        s.plan == "pro" -> "Hamroh Pro · ${s.daysLeft} kun qoldi"
+                        else -> "Bepul sinov · ${s.daysLeft} kun qoldi"
+                    }
+                }
+            } catch (_: Exception) {}
+        }.start()
+    }
+
     /** Asosiy yordamchi sifatida ochilsa — darrov ovozli buyruq; matn ulashilsa — o'sha matn bilan. */
     private fun handleIntent(i: Intent?) {
+        i?.getStringExtra(EXTRA_TASK)?.let { t ->
+            i.removeExtra(EXTRA_TASK)
+            input.setText(t)
+            input.post { submit() }
+            return
+        }
         when (i?.action) {
             Intent.ACTION_ASSIST -> if (!Agent.running) startVoice()
             Intent.ACTION_SEND -> {
@@ -228,7 +259,7 @@ class MainActivity : Activity() {
     private fun submit() {
         val task = input.text.toString().trim()
         if (task.isEmpty() || Agent.running) return
-        if (Prefs.key(this).isBlank()) {
+        if (!Prefs.ready(this)) {
             startActivity(Intent(this, SettingsActivity::class.java))
             return
         }

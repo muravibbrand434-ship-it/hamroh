@@ -29,11 +29,13 @@ object Agent {
 
     fun clearMemory() = synchronized(memory) { memory.clear() }
 
-    private fun systemPrompt(): String {
+    private fun systemPrompt(ctx: Context): String {
         val date = SimpleDateFormat("yyyy-MM-dd, EEEE HH:mm", Locale.getDefault()).format(Date())
+        val name = Prefs.name(ctx).ifBlank { "foydalanuvchi" }
+        val lang = Prefs.LANG_PROMPT[Prefs.lang(ctx)] ?: "o'zbek"
         return """
-Sen Hamroh — foydalanuvchining shaxsiy yordamchisisan. Sen uning telefonida ishlaysan va telefonni boshqara olasan.
-Hozirgi vaqt: $date.
+Sen Hamroh — $name ning shaxsiy yordamchisisan. Sen uning telefonida ishlaysan va telefonni boshqara olasan.
+Hozirgi vaqt: $date. Foydalanuvchining ismi: $name. Asosiy til: $lang — "javob" shu tilda bo'lsin (foydalanuvchi boshqa tilda yozsa, o'sha tilda).
 
 Har qadamda senga ekrandagi elementlar ro'yxati beriladi: [raqam] tur "matn" xususiyatlar @(x,y). Ba'zan ekran rasmi ham beriladi.
 Sen faqat BITTA JSON obyekt bilan javob berasan. JSON'dan oldin ham, keyin ham boshqa matn yozma.
@@ -74,9 +76,12 @@ Qoidalar:
      * onStatus — har qadamda holat matni. Natija: foydalanuvchiga yakuniy javob.
      */
     fun run(ctx: Context, task: String, onStatus: (String) -> Unit): String {
-        val key = Prefs.key(ctx)
-        if (key.isBlank()) return "Avval Sozlamalarda AI kalitini kiriting."
-        val client = LlmClient(Prefs.provider(ctx), key, Prefs.model(ctx))
+        if (!Prefs.ready(ctx)) return "Avval Sozlamalarda AI'ni ulang."
+        val provider = Prefs.provider(ctx)
+        val client = LlmClient(provider, Prefs.key(ctx), Prefs.model(ctx))
+        val ask: (String, List<LlmClient.Msg>, String?) -> String =
+            if (provider == "hamroh") { sys, m, img -> HamrohCloud.chat(ctx, sys, m, img) }
+            else { sys, m, img -> client.complete(sys, m, img) }
         running = true
         stopRequested = false
         val svc = HamrohService.instance
@@ -110,7 +115,7 @@ Qoidalar:
                 synchronized(memory) { msgs.addAll(memory.takeLast(12)) }
                 msgs.add(LlmClient.Msg("user", obs))
 
-                val reply = client.complete(systemPrompt(), msgs, shot)
+                val reply = ask(systemPrompt(ctx), msgs, shot)
                 val a = parse(reply)
                 if (a == null) {
                     if (++badAnswers >= 3) return reply.take(800)

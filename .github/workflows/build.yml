@@ -40,11 +40,23 @@ jobs:
       - name: Tekshiruv
         run: python desktop/selftest.py
       - name: EXE yig'ish
-        run: pyinstaller --onefile --windowed --name Hamroh --paths desktop --collect-all uiautomation desktop/hamroh_pc.py
+        run: |
+          pyinstaller --onefile --windowed --name Hamroh --paths desktop --collect-all uiautomation desktop/hamroh_pc.py
+          pyinstaller --onefile --console --name Hamroh-Server --paths desktop server/server.py
+      - name: Server to'plami
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force pkg/Hamroh-Server | Out-Null
+          Copy-Item dist/Hamroh-Server.exe pkg/Hamroh-Server/
+          Copy-Item server/README_server.txt pkg/Hamroh-Server/
+          Invoke-WebRequest -Uri https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe -OutFile pkg/Hamroh-Server/cloudflared.exe
+          Compress-Archive -Path pkg/Hamroh-Server -DestinationPath Hamroh-Server.zip
       - uses: actions/upload-artifact@v4
         with:
           name: hamroh-exe
-          path: dist/Hamroh.exe
+          path: |
+            dist/Hamroh.exe
+            Hamroh-Server.zip
 
   release:
     needs: [android, windows]
@@ -63,6 +75,8 @@ jobs:
             Hamroh — shaxsiy AI agent.
             - Hamroh.apk — Android telefon uchun
             - Hamroh.exe — Windows kompyuter uchun
+            - Hamroh-Server.zip — Pro tarif serveri (egasi uchun)
           files: |
             out/Hamroh.apk
             out/Hamroh.exe
+            out/Hamroh-Server.zip

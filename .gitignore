@@ -3,3 +3,7 @@ build/
 local.properties
 *.iml
 .idea/
+__pycache__/
+*.pyc
+server/hamroh_data/
+_testcfg/

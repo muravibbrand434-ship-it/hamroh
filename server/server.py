@@ -1,0 +1,401 @@
+"""Hamroh Server — Pro tarif uchun (sizning kompyuteringizda ishlaydi).
+
+- Foydalanuvchi ilovani ochadi → server unga 3 kunlik bepul sinov beradi.
+- Siz to'lov olgach, admin sahifada faollashtirish kodi yaratasiz (masalan 30 kun) va mijozga berasiz.
+- Ilovalar AI'ga sizning kalitingiz orqali, server orqali murojaat qiladi. Mijoz hech qanday kalit kiritmaydi.
+
+Ishga tushirish: python server.py   (yoki Hamroh-Server.exe)
+Admin sahifa: http://127.0.0.1:8788  (faqat shu kompyuterdan ochiladi)
+"""
+
+import html
+import json
+import os
+import re
+import secrets
+import shutil
+import sqlite3
+import subprocess
+import sys
+import threading
+import time
+import webbrowser
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+BASE = os.path.dirname(os.path.abspath(sys.executable if getattr(sys, "frozen", False) else __file__))
+sys.path.insert(0, os.path.join(BASE, "..", "desktop"))
+sys.path.insert(0, BASE)
+import llm  # noqa: E402
+
+DATA = os.path.join(BASE, "hamroh_data")
+os.makedirs(DATA, exist_ok=True)
+DB_FILE = os.path.join(DATA, "hamroh.db")
+CFG_FILE = os.path.join(DATA, "server_config.json")
+
+PUBLIC_PORT = int(os.environ.get("HAMROH_PORT", "8787"))
+ADMIN_PORT = int(os.environ.get("HAMROH_ADMIN_PORT", "8788"))
+MAX_BODY = 3_000_000  # ~3 MB (ekran rasmi bilan)
+
+DEFAULT_CFG = {
+    "provider": "claude",
+    "key": "",
+    "model": "",
+    "trial_days": 3,
+    "daily_limit": 300,      # bir foydalanuvchiga kuniga AI so'rovlari
+    "price_text": "Oyiga 49 000 so'm",
+    "contact": "Telegram: @hamroh_admin",
+}
+
+state = {"tunnel_url": "", "tunnel_status": "ishga tushirilmagan"}
+lock = threading.Lock()
+
+
+def cfg():
+    try:
+        with open(CFG_FILE, encoding="utf-8") as f:
+            return {**DEFAULT_CFG, **json.load(f)}
+    except Exception:
+        return dict(DEFAULT_CFG)
+
+
+def save_cfg(c):
+    with open(CFG_FILE, "w", encoding="utf-8") as f:
+        json.dump(c, f, ensure_ascii=False, indent=2)
+
+
+def db():
+    con = sqlite3.connect(DB_FILE, timeout=10)
+    con.row_factory = sqlite3.Row
+    return con
+
+
+def init_db():
+    with db() as con:
+        con.executescript("""
+        CREATE TABLE IF NOT EXISTS users(
+            token TEXT PRIMARY KEY, name TEXT, platform TEXT, created INTEGER,
+            expires INTEGER, plan TEXT, used_day TEXT, used_count INTEGER DEFAULT 0, total INTEGER DEFAULT 0,
+            last_seen INTEGER);
+        CREATE TABLE IF NOT EXISTS codes(
+            code TEXT PRIMARY KEY, days INTEGER, created INTEGER, used_by TEXT, used_at INTEGER, note TEXT);
+        """)
+
+
+def today():
+    return time.strftime("%Y-%m-%d")
+
+
+def user_info(row):
+    now = int(time.time())
+    return {
+        "name": row["name"],
+        "plan": row["plan"],
+        "active": row["expires"] > now,
+        "expires": row["expires"],
+        "days_left": max(0, (row["expires"] - now + 86399) // 86400),
+        "price_text": cfg()["price_text"],
+        "contact": cfg()["contact"],
+    }
+
+
+def new_code(days, note=""):
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    code = "HAMROH-" + "-".join("".join(secrets.choice(alphabet) for _ in range(4)) for _ in range(2))
+    with db() as con:
+        con.execute("INSERT INTO codes(code, days, created, note) VALUES(?,?,?,?)", (code, days, int(time.time()), note))
+    return code
+
+
+# ---------------- Ommaviy API (ilovalar uchun) ----------------
+class PublicHandler(BaseHTTPRequestHandler):
+    server_version = "HamrohServer/0.1"
+
+    def log_message(self, fmt, *args):
+        pass
+
+    def _send(self, code, obj):
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(code)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _body(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        if n <= 0 or n > MAX_BODY:
+            return None
+        try:
+            return json.loads(self.rfile.read(n).decode("utf-8"))
+        except Exception:
+            return None
+
+    def _user(self, token):
+        if not token or not isinstance(token, str):
+            return None
+        with db() as con:
+            return con.execute("SELECT * FROM users WHERE token=?", (token,)).fetchone()
+
+    def do_GET(self):
+        if self.path.startswith("/v1/ping"):
+            return self._send(200, {"ok": True, "name": "Hamroh"})
+        if self.path.startswith("/v1/me"):
+            row = self._user(self.headers.get("X-Hamroh-Token"))
+            if not row:
+                return self._send(401, {"error": "Noma'lum foydalanuvchi"})
+            return self._send(200, user_info(row))
+        self._send(404, {"error": "Topilmadi"})
+
+    def do_POST(self):
+        data = self._body()
+        if data is None:
+            return self._send(400, {"error": "Noto'g'ri so'rov"})
+        path = self.path.split("?")[0]
+
+        if path == "/v1/register":
+            name = str(data.get("name", ""))[:60].strip() or "Mehmon"
+            platform = str(data.get("platform", ""))[:20]
+            token = secrets.token_urlsafe(24)
+            now = int(time.time())
+            exp = now + int(cfg()["trial_days"]) * 86400
+            with db() as con:
+                con.execute("INSERT INTO users(token,name,platform,created,expires,plan,used_day,last_seen)"
+                            " VALUES(?,?,?,?,?,?,?,?)", (token, name, platform, now, exp, "sinov", today(), now))
+                row = con.execute("SELECT * FROM users WHERE token=?", (token,)).fetchone()
+            return self._send(200, {"token": token, **user_info(row)})
+
+        row = self._user(data.get("token"))
+        if not row:
+            return self._send(401, {"error": "Noma'lum foydalanuvchi. Ilovani qayta sozlang."})
+
+        if path == "/v1/activate":
+            code = str(data.get("code", "")).strip().upper()
+            with lock, db() as con:
+                c = con.execute("SELECT * FROM codes WHERE code=?", (code,)).fetchone()
+                if not c:
+                    return self._send(404, {"error": "Kod topilmadi. Tekshirib qayta kiriting."})
+                if c["used_by"]:
+                    return self._send(409, {"error": "Bu kod allaqachon ishlatilgan."})
+                start = max(int(time.time()), row["expires"])
+                exp = start + c["days"] * 86400
+                con.execute("UPDATE users SET expires=?, plan='pro' WHERE token=?", (exp, row["token"]))
+                con.execute("UPDATE codes SET used_by=?, used_at=? WHERE code=?", (row["token"], int(time.time()), code))
+                row = con.execute("SELECT * FROM users WHERE token=?", (row["token"],)).fetchone()
+            return self._send(200, user_info(row))
+
+        if path == "/v1/chat":
+            c = cfg()
+            now = int(time.time())
+            if row["expires"] <= now:
+                return self._send(402, {"error": f"Obuna muddati tugagan. {c['price_text']}. "
+                                                 f"Kod olish uchun: {c['contact']}"})
+            if not c["key"]:
+                return self._send(503, {"error": "Server hali sozlanmagan (AI kaliti yo'q)."})
+            with lock, db() as con:
+                r = con.execute("SELECT used_day, used_count FROM users WHERE token=?", (row["token"],)).fetchone()
+                count = r["used_count"] if r["used_day"] == today() else 0
+                if count >= int(c["daily_limit"]):
+                    return self._send(429, {"error": "Bugungi limit tugadi. Ertaga yana davom etamiz."})
+                con.execute("UPDATE users SET used_day=?, used_count=?, total=total+1, last_seen=? WHERE token=?",
+                            (today(), count + 1, now, row["token"]))
+            msgs = data.get("msgs") or []
+            if not isinstance(msgs, list) or not msgs:
+                return self._send(400, {"error": "Xabar yo'q"})
+            msgs = [{"role": "assistant" if m.get("role") == "assistant" else "user",
+                     "text": str(m.get("text", ""))[:20000]} for m in msgs[-14:]]
+            try:
+                text = llm.complete(c["provider"], c["key"], c["model"] or llm.DEFAULT_MODELS[c["provider"]],
+                                    str(data.get("system", ""))[:12000], msgs, data.get("image") or None)
+                return self._send(200, {"text": text})
+            except llm.LlmError as e:
+                return self._send(502, {"error": str(e)})
+            except Exception as e:
+                return self._send(500, {"error": f"Server xatosi: {e}"})
+
+        self._send(404, {"error": "Topilmadi"})
+
+
+# ---------------- Admin sahifa (faqat 127.0.0.1) ----------------
+CSS = """
+body{margin:0;font:15px/1.5 'Segoe UI',system-ui,sans-serif;background:#FBF7EE;color:#1B2430}
+header{background:#12355B;color:#fff;padding:18px 24px;border-bottom:6px solid #C9A227}
+header h1{margin:0;font:700 26px Georgia,serif}header p{margin:2px 0 0;color:#F3E3B0}
+main{max-width:1100px;margin:0 auto;padding:20px}
+section{background:#fff;border:1px solid #F3E3B0;border-radius:14px;padding:18px 20px;margin-bottom:18px}
+h2{margin:0 0 12px;font:700 19px Georgia,serif;color:#12355B}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.stat{background:#FBF7EE;border-radius:12px;padding:12px}.stat b{display:block;font-size:26px;color:#12355B}
+input,select{font:inherit;padding:8px 10px;border:1px solid #d9cfa8;border-radius:8px;min-width:0}
+button{font:inherit;background:#1C9AA6;color:#fff;border:0;border-radius:8px;padding:9px 16px;cursor:pointer}
+table{width:100%;border-collapse:collapse;font-size:14px}td,th{padding:7px 8px;border-bottom:1px solid #f1e8cc;text-align:left}
+.code{font:600 16px Consolas,monospace;background:#F3E3B0;padding:3px 8px;border-radius:6px}
+.ok{color:#1C7A3A}.no{color:#B23A48}.url{font:600 16px Consolas,monospace;word-break:break-all}
+form.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}label{display:flex;flex-direction:column;font-size:13px;gap:4px}
+"""
+
+
+def esc(v):
+    return html.escape(str(v if v is not None else ""))
+
+
+def fmt_time(ts):
+    return time.strftime("%Y-%m-%d %H:%M", time.localtime(ts)) if ts else "—"
+
+
+class AdminHandler(BaseHTTPRequestHandler):
+    def log_message(self, fmt, *args):
+        pass
+
+    def _page(self, body, msg=""):
+        out = f"""<!DOCTYPE html><html lang="uz"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>Hamroh Server</title><style>{CSS}</style></head>
+<body><header><h1>Hamroh Server</h1><p>Pro tarif boshqaruvi</p></header><main>
+{f'<section><b>{esc(msg)}</b></section>' if msg else ''}{body}</main></body></html>"""
+        data = out.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(data)))
+        self.end_headers()
+        self.wfile.write(data)
+
+    def _redirect(self, msg):
+        from urllib.parse import quote
+        self.send_response(303)
+        self.send_header("Location", "/?msg=" + quote(msg))
+        self.end_headers()
+
+    def do_GET(self):
+        q = parse_qs(urlparse(self.path).query)
+        msg = q.get("msg", [""])[0]
+        c = cfg()
+        now = int(time.time())
+        with db() as con:
+            users = con.execute("SELECT * FROM users ORDER BY last_seen DESC LIMIT 300").fetchall()
+            codes = con.execute("SELECT * FROM codes ORDER BY created DESC LIMIT 50").fetchall()
+            total = con.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+            active = con.execute("SELECT COUNT(*) FROM users WHERE expires>? AND plan='pro'", (now,)).fetchone()[0]
+            trial = con.execute("SELECT COUNT(*) FROM users WHERE expires>? AND plan='sinov'", (now,)).fetchone()[0]
+            req = con.execute("SELECT COALESCE(SUM(used_count),0) FROM users WHERE used_day=?", (today(),)).fetchone()[0]
+        url = state["tunnel_url"] or "—"
+        provs = "".join(f'<option value="{p}" {"selected" if p == c["provider"] else ""}>{esc(llm.NAMES[p])}</option>'
+                        for p in llm.PROVIDERS)
+        urows = "".join(
+            f"<tr><td>{esc(u['name'])}</td><td>{esc(u['platform'])}</td><td>{esc(u['plan'])}</td>"
+            f"<td class={'ok' if u['expires'] > now else 'no'}>{fmt_time(u['expires'])}</td>"
+            f"<td>{u['used_count'] if u['used_day'] == today() else 0}</td><td>{u['total']}</td>"
+            f"<td>{fmt_time(u['last_seen'])}</td></tr>" for u in users) or "<tr><td colspan=7>Hali foydalanuvchi yo'q</td></tr>"
+        crows = "".join(
+            f"<tr><td><span class=code>{esc(k['code'])}</span></td><td>{k['days']} kun</td><td>{esc(k['note'])}</td>"
+            f"<td>{'ishlatilgan ' + fmt_time(k['used_at']) if k['used_by'] else '<b class=ok>bo‘sh</b>'}</td></tr>"
+            for k in codes) or "<tr><td colspan=4>Hali kod yo'q</td></tr>"
+        body = f"""
+<section><h2>Holat</h2><div class=grid>
+<div class=stat>Jami foydalanuvchi<b>{total}</b></div><div class=stat>Pro (faol)<b>{active}</b></div>
+<div class=stat>Sinovda<b>{trial}</b></div><div class=stat>Bugungi so'rovlar<b>{req}</b></div></div>
+<p>Ilovalar uchun server manzili ({esc(state['tunnel_status'])}):<br><span class=url>{esc(url)}</span></p>
+<p style="color:#5B6573;font-size:13px">Bu manzil ilovalarning «Server manzili» maydoniga yoziladi. Kompyuter qayta yoqilsa manzil o'zgarishi mumkin.</p></section>
+
+<section><h2>Faollashtirish kodi yaratish</h2>
+<form class=row method=post action=/code>
+<label>Necha kun<select name=days><option>30</option><option>7</option><option>90</option><option>365</option></select></label>
+<label>Izoh (mijoz ismi)<input name=note placeholder="Masalan: Akmal, Click orqali"></label>
+<label>Nechta<input name=count type=number value=1 min=1 max=50 style="width:80px"></label>
+<button>Kod yaratish</button></form>
+<table style="margin-top:14px"><tr><th>Kod</th><th>Muddat</th><th>Izoh</th><th>Holat</th></tr>{crows}</table></section>
+
+<section><h2>Sozlamalar</h2>
+<form class=row method=post action=/settings>
+<label>AI<select name=provider>{provs}</select></label>
+<label>AI kaliti<input name=key type=password placeholder="{'••• saqlangan' if c['key'] else 'kalitni kiriting'}"></label>
+<label>Model (bo'sh = standart)<input name=model value="{esc(c['model'])}"></label>
+<label>Sinov (kun)<input name=trial_days type=number value="{c['trial_days']}" style="width:90px"></label>
+<label>Kunlik limit<input name=daily_limit type=number value="{c['daily_limit']}" style="width:110px"></label>
+<label>Narx matni<input name=price_text value="{esc(c['price_text'])}"></label>
+<label>Aloqa<input name=contact value="{esc(c['contact'])}"></label>
+<button>Saqlash</button></form>
+<p style="color:#5B6573;font-size:13px">AI kaliti: {'<b class=ok>saqlangan</b>' if c['key'] else '<b class=no>kiritilmagan — Pro ishlamaydi</b>'}</p></section>
+
+<section><h2>Foydalanuvchilar</h2><div style="overflow-x:auto"><table>
+<tr><th>Ism</th><th>Qurilma</th><th>Tarif</th><th>Muddati</th><th>Bugun</th><th>Jami</th><th>Oxirgi faollik</th></tr>{urows}
+</table></div></section>"""
+        self._page(body, msg)
+
+    def do_POST(self):
+        n = int(self.headers.get("Content-Length") or 0)
+        form = {k: v[0] for k, v in parse_qs(self.rfile.read(min(n, 100_000)).decode("utf-8")).items()}
+        if self.path == "/code":
+            days = max(1, min(3650, int(form.get("days", "30") or 30)))
+            count = max(1, min(50, int(form.get("count", "1") or 1)))
+            made = [new_code(days, form.get("note", "")[:80]) for _ in range(count)]
+            return self._redirect(f"Yangi kod: {', '.join(made)}")
+        if self.path == "/settings":
+            c = cfg()
+            if form.get("provider") in llm.PROVIDERS:
+                c["provider"] = form["provider"]
+            if form.get("key", "").strip():
+                c["key"] = form["key"].strip()
+            c["model"] = form.get("model", "").strip()
+            for k in ("trial_days", "daily_limit"):
+                if re.fullmatch(r"\d{1,6}", form.get(k, "")):
+                    c[k] = int(form[k])
+            for k in ("price_text", "contact"):
+                if k in form:
+                    c[k] = form[k][:120]
+            save_cfg(c)
+            return self._redirect("Saqlandi")
+        self._redirect("")
+
+
+# ---------------- Internetga chiqarish (Cloudflare Tunnel) ----------------
+def start_tunnel():
+    exe = None
+    for cand in (os.path.join(BASE, "cloudflared.exe"), os.path.join(BASE, "cloudflared"), shutil.which("cloudflared")):
+        if cand and os.path.exists(cand):
+            exe = cand
+            break
+    if not exe:
+        state["tunnel_status"] = "cloudflared topilmadi — faqat mahalliy tarmoqda ishlaydi"
+        return
+    state["tunnel_status"] = "ulanmoqda…"
+    try:
+        flags = 0x08000000 if os.name == "nt" else 0  # CREATE_NO_WINDOW
+        p = subprocess.Popen([exe, "tunnel", "--no-autoupdate", "--url", f"http://127.0.0.1:{PUBLIC_PORT}"],
+                             stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, creationflags=flags)
+        for line in p.stdout:
+            m = re.search(r"https://[a-z0-9-]+\.trycloudflare\.com", line)
+            if m:
+                state["tunnel_url"] = m.group(0)
+                state["tunnel_status"] = "internetda ishlayapti"
+                print("\n  Ilovalar uchun server manzili:", state["tunnel_url"], "\n")
+        state["tunnel_status"] = "tunnel to'xtadi"
+    except Exception as e:
+        state["tunnel_status"] = f"tunnel xatosi: {e}"
+
+
+def main():
+    init_db()
+    if not os.path.exists(CFG_FILE):
+        save_cfg(dict(DEFAULT_CFG))
+    pub = ThreadingHTTPServer(("0.0.0.0", PUBLIC_PORT), PublicHandler)
+    adm = ThreadingHTTPServer(("127.0.0.1", ADMIN_PORT), AdminHandler)
+    threading.Thread(target=pub.serve_forever, daemon=True).start()
+    threading.Thread(target=adm.serve_forever, daemon=True).start()
+    print("=" * 56)
+    print("  HAMROH SERVER ishlayapti")
+    print(f"  Admin sahifa: http://127.0.0.1:{ADMIN_PORT}")
+    print("  Bu oynani yopmang. To'xtatish: Ctrl+C")
+    print("=" * 56)
+    if "--no-tunnel" not in sys.argv:
+        threading.Thread(target=start_tunnel, daemon=True).start()
+    if "--no-browser" not in sys.argv:
+        webbrowser.open(f"http://127.0.0.1:{ADMIN_PORT}")
+    try:
+        while True:
+            time.sleep(3600)
+    except KeyboardInterrupt:
+        print("To'xtatildi.")
+
+
+if __name__ == "__main__":
+    main()
