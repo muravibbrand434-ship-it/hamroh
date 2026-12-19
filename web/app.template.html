@@ -368,7 +368,7 @@ function render() {
   if (!S.onboarded) return onboarding(0);
   const waiting = S.tasks.filter(t => !t.done && !t.reminder).length;
   $("#app").innerHTML = `
-  <div class="top">${orb(38, busy)}<div class="ttl"><b>Hamroh</b><small><i class="dot"></i><span id="who">${S.provider === "hamroh" ? "Hamroh Pro" : PROVIDERS[S.provider]}</span></small></div>
+  <div class="top">${orb(38, busy)}<div class="ttl"><b>Hamroh</b><small><i class="dot"></i><span id="who">${S.provider === "hamroh" ? "Hamroh Pro" : "Tayyor"}</span></small></div>
     <button class="ib tap" aria-label="Sozlamalar" onclick="settings()">${ic("ph_gear_six")}</button></div>
   <main id="main"></main>
   <div class="bar">
@@ -589,7 +589,7 @@ function settings() {
   el.innerHTML = `<header><button class="ib tap" aria-label="Yopish" onclick="closeSheet('set');render()">${ic("ph_x")}</button><b>Sozlamalar</b></header>
   <div class="body">
    <label class="lab" for="sname">Ismingiz</label><input class="field" id="sname" value="${esc(S.name)}">
-   <label class="lab" for="sprov">Qaysi AI bilan ishlaymiz</label><select class="field" id="sprov">${pv}</select>
+   <details ${S.provider !== "hamroh" ? "open" : ""} style="margin-top:18px"><summary class="muted" style="cursor:pointer;min-height:44px;display:flex;align-items:center">Qo'shimcha: ulanish turi</summary><select class="field" id="sprov" aria-label="Ulanish turi">${pv}</select></details>
    <div id="spro"><label class="lab" for="scode">Faollashtirish kodi</label><input class="field" id="scode" placeholder="HAMROH-XXXX-XXXX" autocapitalize="characters">
      <button class="btn pri full tap" style="margin-top:10px" onclick="activateCode()">Faollashtirish</button><p class="muted" id="sprostat"></p>
      <label class="lab" for="ssrv">Server manzili (odatda o'zi topiladi)</label><input class="field" id="ssrv" value="${esc(S.server)}" placeholder="https://…" autocapitalize="off"></div>
@@ -639,7 +639,7 @@ function onboarding(step) {
     <label class="lab" for="oname">Ismingiz</label><input class="field" id="oname" value="${esc(S.name)}" autocomplete="given-name"><p id="oerr" style="color:var(--dn);font-size:13px;min-height:18px"></p>
     <button class="btn pri full tap" onclick="obName()">Davom etish</button>`;
   if (step === 1) h += `<h2>Qanday ishlaymiz?</h2><p class="muted">Keyin istalgan vaqtda o'zgartirsa bo'ladi</p>
-    ${[["pro", "ph_sparkle", "Hamroh Pro", "Kalit kerak emas · bepul sinov"], ["code", "ph_bookmark_simple", "Faollashtirish kodim bor", "HAMROH-XXXX-XXXX"], ["own", "ph_lightning", "O'z AI kalitim", "Gemini, Claude, ChatGPT"]].map(([k, i, t, s]) =>
+    ${[["pro", "ph_sparkle", "Hamroh Pro", "Kalit kerak emas · bepul sinov"], ["code", "ph_bookmark_simple", "Faollashtirish kodim bor", "HAMROH-XXXX-XXXX"]].map(([k, i, t, s]) =>
       `<button class="opt tap ${obMode === k ? "on" : ""}" onclick="obMode='${k}';onboarding(1)"><div class="tile">${ic(i, "var(--ac)", 20)}</div><div><b>${t}</b><small>${s}</small></div></button>`).join("")}
     ${obMode !== "own" ? `<input class="field" id="ocode" style="margin-top:12px" autocapitalize="characters" placeholder="${obMode === "pro" ? "Taklif kodi (ixtiyoriy) · +7 kun" : "HAMROH-XXXX-XXXX"}">` : ""}
     <p class="muted" id="ostat"></p><button class="btn pri full tap" onclick="obPlan()">${obMode === "pro" ? "Bepul boshlash" : obMode === "code" ? "Faollashtirish" : "Kalitni kiritish"}</button>`;

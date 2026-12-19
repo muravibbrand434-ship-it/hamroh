@@ -164,7 +164,6 @@ class OnboardingActivity : Activity() {
         header("Qanday ishlaymiz?", "Keyin istalgan vaqtda o'zgartirsa bo'ladi")
         add(option(R.drawable.ph_sparkle, "Hamroh Pro", "Kalit kerak emas · 3 kun bepul", planMode == "pro") { planMode = "pro"; render() }, 18)
         add(option(R.drawable.ph_bookmark_simple, "Faollashtirish kodim bor", "HAMROH-XXXX-XXXX", planMode == "code") { planMode = "code"; render() }, 8)
-        add(option(R.drawable.ph_lightning, "O'z AI kalitim", "Claude, Gemini, ChatGPT", planMode == "own") { planMode = "own"; render() }, 8)
         val status = Ui.text(this, "", 13.5f, T.text2)
         val field: TextView? = when (planMode) {
             "pro" -> Ui.field(this, "Taklif kodi (ixtiyoriy) · +7 kun").apply { inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS }

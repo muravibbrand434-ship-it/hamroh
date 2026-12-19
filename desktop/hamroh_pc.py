@@ -1114,7 +1114,7 @@ class App:
                 w.grab_release()
                 w.destroy()
                 self.open_settings()
-            big_button(body, "O'z AI kalitim bor (Claude, Gemini, ChatGPT)", own, primary=False)
+            big_button(body, "Qo'shimcha: o'z kalitim bilan ulash", own, primary=False)
 
         def s_ready():
             draw_head(f"Tayyor, {self.cfg['name']}!", "Birinchi buyruqni yozing yoki tanlang")

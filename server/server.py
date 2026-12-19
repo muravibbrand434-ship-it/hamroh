@@ -61,6 +61,60 @@ def cfg():
         return dict(DEFAULT_CFG)
 
 
+def ai_keys(c):
+    """Ulangan AI'lar: {provider: kalit}. Eski bitta-kalitli sozlama ham hisobga olinadi."""
+    keys = {p: k for p, k in (c.get("keys") or {}).items() if p in llm.PROVIDERS and k}
+    if c.get("key") and c.get("provider") in llm.PROVIDERS:
+        keys.setdefault(c["provider"], c["key"])
+    return keys
+
+
+def ai_order(c, image=False, audio=False):
+    """Ishga qarab AI'lar navbati. Birinchisi javob bermasa, keyingisi o'zi ishga tushadi.
+    Foydalanuvchi buni ko'rmaydi — unga faqat «Hamroh» javob beradi."""
+    keys = ai_keys(c)
+    if audio:
+        want = ["gemini"]                                  # ovozni faqat Gemini tushunadi
+    elif image:
+        want = ["gemini", "claude", "openai", "zhipu"]     # rasm/ekran: tez va arzon ko'ruvchi birinchi
+    else:
+        want = ["claude", "openai", "gemini", "zhipu"]     # matn, yozish, tarjima
+        main = c.get("provider")
+        if main in want:
+            want.remove(main)
+            want.insert(0, main)
+    return [(p, keys[p]) for p in want if p in keys]
+
+
+def ai_complete(c, system, msgs, image=None, audio=None):
+    order = ai_order(c, bool(image), bool(audio))
+    if not order:
+        raise llm.LlmError("Ovozli xabar uchun serverga Gemini ulanmagan." if audio else "Server hali sozlanmagan.")
+    models = c.get("models") or {}
+    last = None
+    for prov, key in order:
+        model = models.get(prov) or (c.get("model") if prov == c.get("provider") else "") or llm.DEFAULT_MODELS[prov]
+        try:
+            text = llm.complete(prov, key, model, system, msgs, image, audio)
+            if text and text.strip():
+                stat_ai(prov, True)
+                return text
+            last = "bo'sh javob"
+        except Exception as e:  # keyingi AI'ga o'tamiz
+            last = str(e)
+        stat_ai(prov, False)
+        print(f"[AI] {prov} javob bermadi: {last}", flush=True)
+    raise llm.LlmError("Hamroh hozir javob bera olmadi. Birozdan keyin urinib ko'ring.")
+
+
+AI_STATS = {}
+
+
+def stat_ai(prov, ok):
+    s = AI_STATS.setdefault(prov, [0, 0])
+    s[0 if ok else 1] += 1
+
+
 def save_cfg(c):
     with open(CFG_FILE, "w", encoding="utf-8") as f:
         json.dump(c, f, ensure_ascii=False, indent=2)
@@ -301,7 +355,7 @@ class PublicHandler(BaseHTTPRequestHandler):
             if row["expires"] <= now:
                 return self._send(402, {"error": f"Obuna muddati tugagan. {c['price_text']}. "
                                                  f"Kod olish uchun: {c['contact']}"})
-            if not c["key"]:
+            if not ai_keys(c):
                 return self._send(503, {"error": "Server hali sozlanmagan (AI kaliti yo'q)."})
             limit = int(c["daily_limit"]) * (3 if (row["kind"] or "") == "biznes" else 1)
             with lock, db() as con:
@@ -318,8 +372,7 @@ class PublicHandler(BaseHTTPRequestHandler):
                      "text": str(m.get("text", ""))[:20000]} for m in msgs[-14:]]
             try:
                 audio = data.get("audio") if isinstance(data.get("audio"), dict) else None
-                text = llm.complete(c["provider"], c["key"], c["model"] or llm.DEFAULT_MODELS[c["provider"]],
-                                    str(data.get("system", ""))[:12000], msgs, data.get("image") or None, audio)
+                text = ai_complete(c, str(data.get("system", ""))[:12000], msgs, data.get("image") or None, audio)
                 return self._send(200, {"text": text})
             except llm.LlmError as e:
                 return self._send(502, {"error": str(e)})
@@ -393,6 +446,12 @@ class AdminHandler(BaseHTTPRequestHandler):
         url = state["tunnel_url"] or "—"
         provs = "".join(f'<option value="{p}" {"selected" if p == c["provider"] else ""}>{esc(llm.NAMES[p])}</option>'
                         for p in llm.PROVIDERS)
+        have = ai_keys(c)
+        keyrows = "".join(
+            f'<label>{esc(llm.NAMES[p])} kaliti <span class={"ok" if p in have else "no"}>{"● ulangan" if p in have else "○ yo&#39;q"}</span>'
+            f'<input name=key_{p} type=password placeholder="{"••• saqlangan (o&#39;chirish: -)" if p in have else "kalitni kiriting"}"></label>'
+            for p in llm.PROVIDERS)
+        aistat = " · ".join(f"{esc(llm.NAMES[p])}: {v[0]} ✓ / {v[1]} ✗" for p, v in AI_STATS.items()) or "hali so'rov yo'q"
         urows = "".join(
             f"<tr><td>{esc(u['name'])}</td><td>{esc(u['platform'])}</td><td>{esc(u['plan'])}</td>"
             f"<td class={'ok' if u['expires'] > now else 'no'}>{fmt_time(u['expires'])}</td>"
@@ -420,15 +479,14 @@ class AdminHandler(BaseHTTPRequestHandler):
 
 <section><h2>Sozlamalar</h2>
 <form class=row method=post action=/settings>
-<label>AI<select name=provider>{provs}</select></label>
-<label>AI kaliti<input name=key type=password placeholder="{'••• saqlangan' if c['key'] else 'kalitni kiriting'}"></label>
-<label>Model (bo'sh = standart)<input name=model value="{esc(c['model'])}"></label>
+<label>Asosiy AI (matn uchun birinchi)<select name=provider>{provs}</select></label>
+{keyrows}
 <label>Sinov (kun)<input name=trial_days type=number value="{c['trial_days']}" style="width:90px"></label>
 <label>Kunlik limit<input name=daily_limit type=number value="{c['daily_limit']}" style="width:110px"></label>
 <label>Narx matni<input name=price_text value="{esc(c['price_text'])}"></label>
 <label>Aloqa<input name=contact value="{esc(c['contact'])}"></label>
 <button>Saqlash</button></form>
-<p style="color:#5B6573;font-size:13px">AI kaliti: {'<b class=ok>saqlangan</b>' if c['key'] else '<b class=no>kiritilmagan — Pro ishlamaydi</b>'}</p></section>
+<p style="color:#5B6573;font-size:13px">Ulangan AI'lar: {('<b class=ok>' + str(len(have)) + ' ta</b>') if have else '<b class=no>yo&#39;q — Pro ishlamaydi</b>'}. Hamroh ishga qarab o'zi tanlaydi (rasm va ovoz → Gemini, matn → asosiy AI); biri javob bermasa, keyingisiga o'tadi. Mijoz faqat «Hamroh»ni ko'radi.<br>Bugungi ish: {aistat}</p></section>
 
 <section><h2>Foydalanuvchilar</h2><div style="overflow-x:auto"><table>
 <tr><th>Ism</th><th>Qurilma</th><th>Tarif</th><th>Muddati</th><th>Bugun</th><th>Jami</th><th>Oxirgi faollik</th></tr>{urows}
@@ -447,9 +505,15 @@ class AdminHandler(BaseHTTPRequestHandler):
             c = cfg()
             if form.get("provider") in llm.PROVIDERS:
                 c["provider"] = form["provider"]
-            if form.get("key", "").strip():
-                c["key"] = form["key"].strip()
-            c["model"] = form.get("model", "").strip()
+            keys = ai_keys(c)
+            for p in llm.PROVIDERS:
+                v = form.get("key_" + p, "").strip()
+                if v == "-":
+                    keys.pop(p, None)
+                elif v:
+                    keys[p] = v
+            c["keys"] = keys
+            c["key"] = ""
             for k in ("trial_days", "daily_limit"):
                 if re.fullmatch(r"\d{1,6}", form.get(k, "")):
                     c[k] = int(form[k])

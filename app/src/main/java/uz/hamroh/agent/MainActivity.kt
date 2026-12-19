@@ -753,7 +753,7 @@ class MainActivity : Activity() {
     private fun refreshWho() {
         if (!Prefs.ready(this)) { who.text = "AI ulanmagan — sozlamalarni oching"; return }
         val p = Prefs.provider(this)
-        if (p != "hamroh") { who.text = Prefs.NAMES[p]; return }
+        if (p != "hamroh") { who.text = "Tayyor"; return }
         who.text = "Hamroh Pro"
         Thread {
             try {

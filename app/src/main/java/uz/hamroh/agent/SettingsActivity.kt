@@ -46,7 +46,7 @@ class SettingsActivity : Activity() {
         header.addView(Ui.iconButton(this, R.drawable.ph_x, "Yopish") { finish() })
         header.addView(Ui.text(this, "Sozlamalar", 22f, T.text, 700).apply { setPadding(dp(6), 0, 0, 0) })
 
-        col.addView(label("Qaysi AI bilan ishlaymiz"))
+        col.addView(label("Ulanish turi (odatda o'zgartirish shart emas)"))
         val spinner = Spinner(this)
         spinner.adapter = ArrayAdapter(this, android.R.layout.simple_spinner_dropdown_item, Prefs.PROVIDERS.map { Prefs.NAMES.getValue(it) })
         col.addView(spinner)
