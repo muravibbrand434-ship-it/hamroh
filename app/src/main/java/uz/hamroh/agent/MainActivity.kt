@@ -1,0 +1,272 @@
+package uz.hamroh.agent
+
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
+import android.os.Bundle
+import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.view.Gravity
+import android.view.KeyEvent
+import android.view.View
+import android.view.inputmethod.EditorInfo
+import android.widget.Button
+import android.widget.EditText
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import android.widget.TextView
+import android.widget.Toast
+
+/** Asosiy oyna: suhbat. Ochilishi bilan darrov ishlaydi. */
+class MainActivity : Activity() {
+
+    private val green = Color.parseColor("#00463C")
+    private val lime = Color.parseColor("#E6F5C8")
+    private val coral = Color.parseColor("#FF6F59")
+    private val bg = Color.parseColor("#F4F8F2")
+
+    private lateinit var list: LinearLayout
+    private lateinit var scroll: ScrollView
+    private lateinit var input: EditText
+    private lateinit var send: Button
+    private lateinit var banner: LinearLayout
+    private lateinit var who: TextView
+
+    companion object {
+        private const val REQ_VOICE = 7
+        private var askedSetup = false
+        private val history = ArrayList<Pair<Boolean, String>>() // (foydalanuvchimi, matn)
+    }
+
+    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun round(color: Int, r: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(r).toFloat() }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Voice.init(this)
+        window.statusBarColor = green
+        setContentView(buildUi())
+        if (history.isEmpty()) {
+            history.add(false to "Salom! Men Hamroh — shaxsiy yordamchingizman. Nima qilay? Masalan: «Telegramda onamga ertaga boraman deb yoz» yoki «shu inglizcha xatni tarjima qil».")
+        }
+        history.forEach { addBubble(it.first, it.second, save = false) }
+        handleIntent(intent)
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        handleIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        banner.visibility = if (HamrohService.instance == null) View.VISIBLE else View.GONE
+        val key = Prefs.key(this)
+        who.text = if (key.isBlank()) "AI ulanmagan" else Prefs.NAMES[Prefs.provider(this)] + " ulangan"
+        if (key.isBlank() && !askedSetup) {
+            askedSetup = true
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+    }
+
+    /** Asosiy yordamchi sifatida ochilsa — darrov ovozli buyruq; matn ulashilsa — o'sha matn bilan. */
+    private fun handleIntent(i: Intent?) {
+        when (i?.action) {
+            Intent.ACTION_ASSIST -> if (!Agent.running) startVoice()
+            Intent.ACTION_SEND -> {
+                val t = i.getStringExtra(Intent.EXTRA_TEXT) ?: return
+                input.setText("Shu matn bilan yordam ber (tarjima qil yoki javob yoz):\n\n$t")
+                input.setSelection(input.text.length)
+            }
+        }
+    }
+
+    private fun buildUi(): View {
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(bg)
+        }
+
+        // Yuqori panel
+        val top = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(green)
+            setPadding(dp(16), dp(12), dp(12), dp(12))
+        }
+        val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titles.addView(TextView(this).apply {
+            text = "Hamroh"
+            setTextColor(Color.WHITE)
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        who = TextView(this).apply { setTextColor(Color.parseColor("#B7D6C4")); textSize = 13f }
+        titles.addView(who)
+        top.addView(titles, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        top.addView(Button(this).apply {
+            text = "Yangi"
+            setTextColor(green)
+            background = round(lime, 12)
+            setOnClickListener {
+                Agent.clearMemory()
+                history.clear()
+                list.removeAllViews()
+                addBubble(false, "Yangi suhbat. Nima qilay?")
+            }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)))
+        top.addView(Button(this).apply {
+            text = "Sozlamalar"
+            setTextColor(green)
+            background = round(lime, 12)
+            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)).apply { marginStart = dp(8) })
+        root.addView(top)
+
+        // Ruxsat banneri
+        banner = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#FFE3DE"))
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+        }
+        banner.addView(TextView(this).apply {
+            text = "Telefonni boshqarishim uchun ruxsat bering: Maxsus imkoniyatlar → Hamroh → Yoqish."
+            setTextColor(Color.parseColor("#8A2B1C"))
+            textSize = 15f
+        })
+        banner.addView(Button(this).apply {
+            text = "Ruxsat berish"
+            setTextColor(Color.WHITE)
+            background = round(coral, 12)
+            setOnClickListener {
+                startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
+                Toast.makeText(this@MainActivity, "«Hamroh»ni topib yoqing", Toast.LENGTH_LONG).show()
+            }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)).apply { topMargin = dp(8) })
+        root.addView(banner)
+
+        // Suhbat
+        list = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(12), dp(12), dp(12))
+        }
+        scroll = ScrollView(this).apply { addView(list) }
+        root.addView(scroll, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        // Pastki qism: yozish, ovoz, yuborish
+        val bottom = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.WHITE)
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+        }
+        input = EditText(this).apply {
+            hint = "Buyruq yozing yoki 🎤 bosing"
+            textSize = 16f
+            maxLines = 5
+            background = round(Color.parseColor("#EEF2EE"), 22)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            imeOptions = EditorInfo.IME_ACTION_SEND
+            setOnEditorActionListener { _, id, ev ->
+                if (id == EditorInfo.IME_ACTION_SEND || ev?.keyCode == KeyEvent.KEYCODE_ENTER) { submit(); true } else false
+            }
+        }
+        bottom.addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        bottom.addView(Button(this).apply {
+            text = "🎤"
+            textSize = 18f
+            background = round(lime, 24)
+            setOnClickListener { startVoice() }
+        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
+        send = Button(this).apply {
+            text = "➤"
+            textSize = 18f
+            setTextColor(Color.WHITE)
+            background = round(coral, 24)
+            setOnClickListener { if (Agent.running) Agent.stop() else submit() }
+        }
+        bottom.addView(send, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
+        root.addView(bottom)
+        return root
+    }
+
+    private fun addBubble(user: Boolean, text: String, save: Boolean = true): TextView {
+        if (save) history.add(user to text)
+        val tv = TextView(this).apply {
+            this.text = text
+            textSize = 16f
+            setTextIsSelectable(true)
+            setPadding(dp(14), dp(10), dp(14), dp(10))
+            if (user) {
+                setTextColor(Color.WHITE)
+                background = round(green, 18)
+            } else {
+                setTextColor(Color.parseColor("#0F1F1B"))
+                background = round(Color.WHITE, 18)
+            }
+        }
+        val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
+            gravity = if (user) Gravity.END else Gravity.START
+            topMargin = dp(8)
+            if (user) marginStart = dp(48) else marginEnd = dp(48)
+        }
+        list.addView(tv, lp)
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        return tv
+    }
+
+    private fun submit() {
+        val task = input.text.toString().trim()
+        if (task.isEmpty() || Agent.running) return
+        if (Prefs.key(this).isBlank()) {
+            startActivity(Intent(this, SettingsActivity::class.java))
+            return
+        }
+        input.setText("")
+        Voice.stop()
+        addBubble(true, task)
+        val status = addBubble(false, "O'ylayapman…", save = false)
+        send.text = "■"
+        Thread {
+            val answer = Agent.run(applicationContext, task) { thought ->
+                runOnUiThread { status.text = "⏳ $thought" }
+                HamrohService.instance?.overlay?.show("Hamroh: $thought")
+            }
+            runOnUiThread {
+                list.removeView(status)
+                addBubble(false, answer)
+                send.text = "➤"
+                if (Prefs.speak(this)) Voice.say(answer)
+            }
+            // Vazifa boshqa ilovada tugagan bo'lsa, javobni ko'rsatish uchun Hamroh'ga qaytamiz
+            HamrohService.instance?.bringHamrohToFront()
+        }.start()
+    }
+
+    private fun startVoice() {
+        val i = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "uz-UZ")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Gapiring…")
+        }
+        try {
+            @Suppress("DEPRECATION")
+            startActivityForResult(i, REQ_VOICE)
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(this, "Bu telefonda ovozli kiritish yo'q", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == REQ_VOICE && resultCode == RESULT_OK) {
+            val text = data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull() ?: return
+            input.setText(text)
+            submit()
+        }
+    }
+}
