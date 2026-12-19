@@ -102,6 +102,16 @@ object HamrohCloud {
     }
 
     // --- Telefon ↔ kompyuter ---
+    /** Hamroh ovozi (mp3). Server ovozga ulanmagan bo'lsa — null. */
+    fun tts(c: Context, text: String): ByteArray? {
+        val token = Prefs.token(c)
+        if (token.isBlank()) return null
+        return try {
+            val o = call("${serverUrl(c)}/v1/tts", "POST", JSONObject().put("token", token).put("text", text.take(700)))
+            android.util.Base64.decode(o.optString("audio"), android.util.Base64.DEFAULT).takeIf { it.isNotEmpty() }
+        } catch (_: Exception) { null }
+    }
+
     fun pairJoin(c: Context, code: String) {
         call("${serverUrl(c)}/v1/pair/join", "POST", JSONObject().put("token", Prefs.token(c)).put("code", code.trim()))
     }

@@ -330,15 +330,36 @@ function listen(lang, onText, onEnd) {
     return rec;
   } catch (e) { toast("Ovozni yoqib bo'lmadi"); onEnd && onEnd(); return null; }
 }
-function say(text, lang = "uz-UZ") {
-  if (!("speechSynthesis" in window) || !text) return;
-  speechSynthesis.cancel();
+// Avval Hamroh ovozi (serverdagi Sardor/Madina), bo'lmasa qurilmaning o'z ovozi.
+const player = new Audio(); let sayId = 0, cloudOff = 0, unlocked = false;
+// iPhone ovozni faqat barmoq tekkandan keyin chiqaradi — birinchi teginishda pleyerni «ochib» qo'yamiz
+document.addEventListener("pointerdown", () => { if (unlocked) return; unlocked = true;
+  player.src = "data:audio/wav;base64,UklGRiQAAABXQVZFZm10IBAAAAABAAEAQB8AAIA+AAACABAAZGF0YQAAAAA="; player.play().catch(() => {}); }, { once: true });
+function localSay(text, lang) {
+  if (!("speechSynthesis" in window)) return;
   const u = new SpeechSynthesisUtterance(text.slice(0, 600));
   u.lang = lang;
   const v = speechSynthesis.getVoices().find(v => v.lang && v.lang.toLowerCase().startsWith(lang.slice(0, 2).toLowerCase()));
   if (v) u.voice = v;
   speechSynthesis.speak(u);
 }
+async function say(text, lang = "uz-UZ") {
+  if (!text) return;
+  const my = ++sayId;
+  if ("speechSynthesis" in window) speechSynthesis.cancel();
+  player.pause();
+  if (lang === "uz-UZ" && S.token && Date.now() - cloudOff > 600e3) {
+    try {
+      const r = await call("/v1/tts", { token: S.token, text: text.slice(0, 700) });
+      if (my !== sayId) return;
+      player.src = "data:" + (r.mime || "audio/mpeg") + ";base64," + r.audio;
+      await player.play();
+      return;
+    } catch (e) { if (my !== sayId) return; if (!(e && e.name === "NotAllowedError")) cloudOff = Date.now(); }
+  }
+  localSay(text, lang);
+}
+function stopSay() { sayId++; player.pause(); if ("speechSynthesis" in window) speechSynthesis.cancel(); }
 
 // ---------------- Rasm ----------------
 function pickImage() {

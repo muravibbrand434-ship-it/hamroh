@@ -47,7 +47,44 @@ DEFAULT_CFG = {
     "daily_limit": 300,      # bir foydalanuvchiga kuniga AI so'rovlari
     "price_text": "Oyiga 49 000 so'm",
     "contact": "Telegram: @hamroh_admin",
+    # Hamroh ovozi: Microsoft Azure Speech (rasmiy). Kalit bo'lmasa, ilovalar qurilmaning o'z ovozida gapiradi.
+    "tts_key": "",
+    "tts_region": "westeurope",
+    "tts_voice": "uz-UZ-SardorNeural",
 }
+
+TTS_VOICES = {"uz-UZ-SardorNeural": "Sardor (erkak)", "uz-UZ-MadinaNeural": "Madina (ayol)"}
+TTS_CACHE = {}
+
+
+def tts(c, text):
+    """Matnni Hamroh ovozida (mp3) qaytaradi."""
+    import urllib.request, urllib.error
+    from xml.sax.saxutils import escape
+    voice = c["tts_voice"] if c.get("tts_voice") in TTS_VOICES else "uz-UZ-SardorNeural"
+    text = " ".join(text.split())[:700]
+    ck = (voice, text)
+    if ck in TTS_CACHE:
+        return TTS_CACHE[ck]
+    region = "".join(ch for ch in str(c.get("tts_region", "")).lower() if ch.isalnum()) or "westeurope"
+    ssml = (f"<speak version='1.0' xml:lang='uz-UZ'><voice name='{voice}'>{escape(text)}</voice></speak>").encode("utf-8")
+    req = urllib.request.Request(
+        f"https://{region}.tts.speech.microsoft.com/cognitiveservices/v1", data=ssml, method="POST",
+        headers={"Ocp-Apim-Subscription-Key": c["tts_key"], "Content-Type": "application/ssml+xml",
+                 "X-Microsoft-OutputFormat": "audio-24khz-48kbitrate-mono-mp3", "User-Agent": "hamroh-server"})
+    try:
+        with urllib.request.urlopen(req, timeout=30) as r:
+            audio = r.read()
+    except urllib.error.HTTPError as e:
+        raise llm.LlmError("Ovoz kaliti noto'g'ri yoki hudud mos emas." if e.code in (401, 403) else f"Ovoz xizmati xatosi ({e.code})")
+    except Exception:
+        raise llm.LlmError("Ovoz xizmatiga ulanib bo'lmadi.")
+    if not audio:
+        raise llm.LlmError("Ovoz bo'sh keldi.")
+    if len(TTS_CACHE) > 200:
+        TTS_CACHE.clear()
+    TTS_CACHE[ck] = audio
+    return audio
 
 state = {"tunnel_url": "", "tunnel_status": "ishga tushirilmagan"}
 lock = threading.Lock()
@@ -349,6 +386,21 @@ class PublicHandler(BaseHTTPRequestHandler):
                 return self._send(404, {"error": "Topilmadi"})
             return self._send(200, {"status": r["status"], "result": r["result"]})
 
+        if path == "/v1/tts":
+            c = cfg()
+            if not c.get("tts_key"):
+                return self._send(503, {"error": "Ovoz ulanmagan"})
+            if row["expires"] <= int(time.time()):
+                return self._send(402, {"error": "Obuna muddati tugagan."})
+            text = str(data.get("text", "")).strip()
+            if not text:
+                return self._send(400, {"error": "Matn yo'q"})
+            try:
+                import base64
+                return self._send(200, {"audio": base64.b64encode(tts(c, text)).decode("ascii"), "mime": "audio/mpeg"})
+            except llm.LlmError as e:
+                return self._send(502, {"error": str(e)})
+
         if path == "/v1/chat":
             c = cfg()
             now = int(time.time())
@@ -451,6 +503,7 @@ class AdminHandler(BaseHTTPRequestHandler):
             f'<label>{esc(llm.NAMES[p])} kaliti <span class={"ok" if p in have else "no"}>{"● ulangan" if p in have else "○ yo&#39;q"}</span>'
             f'<input name=key_{p} type=password placeholder="{"••• saqlangan (o&#39;chirish: -)" if p in have else "kalitni kiriting"}"></label>'
             for p in llm.PROVIDERS)
+        voices = "".join(f'<option value="{v}" {"selected" if v == c.get("tts_voice") else ""}>{n}</option>' for v, n in TTS_VOICES.items())
         aistat = " · ".join(f"{esc(llm.NAMES[p])}: {v[0]} ✓ / {v[1]} ✗" for p, v in AI_STATS.items()) or "hali so'rov yo'q"
         urows = "".join(
             f"<tr><td>{esc(u['name'])}</td><td>{esc(u['platform'])}</td><td>{esc(u['plan'])}</td>"
@@ -481,6 +534,9 @@ class AdminHandler(BaseHTTPRequestHandler):
 <form class=row method=post action=/settings>
 <label>Asosiy AI (matn uchun birinchi)<select name=provider>{provs}</select></label>
 {keyrows}
+<label>Hamroh ovozi<select name=tts_voice>{voices}</select></label>
+<label>Ovoz kaliti (Azure Speech) <span class={"ok" if c.get("tts_key") else "no"}>{"● ulangan" if c.get("tts_key") else "○ yo&#39;q"}</span><input name=tts_key type=password placeholder="{'••• saqlangan (o&#39;chirish: -)' if c.get('tts_key') else 'kalitni kiriting'}"></label>
+<label>Ovoz hududi<input name=tts_region value="{esc(c.get('tts_region', ''))}" style="width:130px"></label>
 <label>Sinov (kun)<input name=trial_days type=number value="{c['trial_days']}" style="width:90px"></label>
 <label>Kunlik limit<input name=daily_limit type=number value="{c['daily_limit']}" style="width:110px"></label>
 <label>Narx matni<input name=price_text value="{esc(c['price_text'])}"></label>
@@ -513,6 +569,15 @@ class AdminHandler(BaseHTTPRequestHandler):
                 elif v:
                     keys[p] = v
             c["keys"] = keys
+            if form.get("tts_voice") in TTS_VOICES:
+                c["tts_voice"] = form["tts_voice"]
+            tk_ = form.get("tts_key", "").strip()
+            if tk_ == "-":
+                c["tts_key"] = ""
+            elif tk_:
+                c["tts_key"] = tk_
+            if form.get("tts_region", "").strip():
+                c["tts_region"] = form["tts_region"].strip()[:40]
             c["key"] = ""
             for k in ("trial_days", "daily_limit"):
                 if re.fullmatch(r"\d{1,6}", form.get(k, "")):
