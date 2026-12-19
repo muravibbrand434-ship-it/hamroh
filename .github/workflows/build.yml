@@ -1,11 +1,15 @@
-name: Hamroh APK
+name: Hamroh APK va EXE
 
 on:
   push:
+    branches: [main]
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
-  build:
+  android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,7 +22,47 @@ jobs:
           gradle-version: "8.7"
       - name: APK yig'ish
         run: gradle assembleDebug --no-daemon
+      - run: cp app/build/outputs/apk/debug/app-debug.apk Hamroh.apk
       - uses: actions/upload-artifact@v4
         with:
           name: hamroh-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          path: Hamroh.apk
+
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Kutubxonalar
+        run: pip install -r desktop/requirements.txt pyinstaller==6.22.3
+      - name: Tekshiruv
+        run: python desktop/selftest.py
+      - name: EXE yig'ish
+        run: pyinstaller --onefile --windowed --name Hamroh --paths desktop --collect-all uiautomation desktop/hamroh_pc.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hamroh-exe
+          path: dist/Hamroh.exe
+
+  release:
+    needs: [android, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: out
+          merge-multiple: true
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          name: Hamroh v0.1.${{ github.run_number }}
+          make_latest: true
+          body: |
+            Hamroh — shaxsiy AI agent.
+            - Hamroh.apk — Android telefon uchun
+            - Hamroh.exe — Windows kompyuter uchun
+          files: |
+            out/Hamroh.apk
+            out/Hamroh.exe
