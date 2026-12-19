@@ -56,31 +56,23 @@ class InterpreterActivity : Activity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.statusBarColor = Milliy.LAZURI_DARK
+        window.statusBarColor = T.text_DARK
         tts = TextToSpeech(this, this)
         val saved = getSharedPreferences("hamroh", MODE_PRIVATE).getString("interp_lang", "zh")
         lang = langs.firstOrNull { it.code == saved } ?: langs[0]
 
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Milliy.QOGOZ) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(T.bg) }
         val head = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GirihDrawable(cell = dp(44).toFloat())
-            setPadding(dp(18), dp(16), dp(18), dp(14))
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(10), dp(16), dp(4))
         }
-        head.addView(TextView(this).apply {
-            text = "🌐 Jonli tarjimon"
-            textSize = 22f
-            typeface = Typeface.create("serif", Typeface.BOLD)
-            setTextColor(Color.WHITE)
-        })
-        head.addView(TextView(this).apply {
-            text = "Telefonni ikkalangizning o'rtangizga qo'ying"
-            textSize = 13f
-            setTextColor(Milliy.OLTIN_LIGHT)
-        })
+        head.addView(Ui.iconButton(this, R.drawable.ph_x, "Yopish") { finish() })
+        val ht = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(6), 0, 0, 0) }
+        ht.addView(Ui.text(this, "Jonli tarjimon", 22f, T.text, 700))
+        ht.addView(Ui.text(this, "Telefonni ikkalangizning o'rtangizga qo'ying", 13f, T.text2))
+        head.addView(ht)
         root.addView(head)
-        root.addView(View(this).apply { background = BorderDrawable() },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(10)))
 
         langRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; setPadding(dp(10), dp(8), dp(10), 0) }
         root.addView(android.widget.HorizontalScrollView(this).apply { addView(langRow); isHorizontalScrollBarEnabled = false })
@@ -94,11 +86,11 @@ class InterpreterActivity : Activity(), TextToSpeech.OnInitListener {
         val buttons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setPadding(dp(10), dp(10), dp(10), dp(14))
-            setBackgroundColor(Color.WHITE)
+            setBackgroundColor(T.surface)
         }
-        buttons.addView(bigButton("🎤 Men\nO'zbekcha", Milliy.LAZURI) { listen(REQ_ME, "uz-UZ") },
+        buttons.addView(bigButton("Men\nO'zbekcha", T.primary, T.onPrimary) { listen(REQ_ME, "uz-UZ") },
             LinearLayout.LayoutParams(0, dp(86), 1f))
-        themBtn = bigButton("", Milliy.FIRUZA) { listen(REQ_THEM, lang.speech) }
+        themBtn = bigButton("", T.accent, T.onAccent) { listen(REQ_THEM, lang.speech) }
         buttons.addView(themBtn, LinearLayout.LayoutParams(0, dp(86), 1f).apply { marginStart = dp(10) })
         root.addView(buttons)
         updateThemBtn()
@@ -114,18 +106,23 @@ class InterpreterActivity : Activity(), TextToSpeech.OnInitListener {
         ttsReady = status == TextToSpeech.SUCCESS
     }
 
-    private fun bigButton(t: String, color: Int, onClick: () -> Unit) = Button(this).apply {
+    private fun bigButton(t: String, color: Int, fg: Int, onClick: () -> Unit) = Button(this).apply {
         text = t
         textSize = 17f
         isAllCaps = false
-        setTextColor(Color.WHITE)
-        typeface = Typeface.DEFAULT_BOLD
-        background = shape(color, 20)
+        stateListAnimator = null
+        setTextColor(fg)
+        typeface = Ui.font(this@InterpreterActivity, 700)
+        background = Ui.ripple(shape(color, 20), shape(Color.WHITE, 20))
+        setCompoundDrawablesRelativeWithIntrinsicBounds(0, R.drawable.ph_microphone, 0, 0)
+        compoundDrawableTintList = android.content.res.ColorStateList.valueOf(fg)
+        compoundDrawablePadding = dp(4)
+        setPadding(dp(8), dp(12), dp(8), dp(10))
         setOnClickListener { onClick() }
     }
 
     private fun updateThemBtn() {
-        themBtn.text = "🎤 U\n${lang.name.substringBefore(" (")}"
+        themBtn.text = "U\n${lang.name.substringBefore(" (")}"
     }
 
     private fun renderLangs() {
@@ -135,9 +132,10 @@ class InterpreterActivity : Activity(), TextToSpeech.OnInitListener {
             langRow.addView(TextView(this).apply {
                 text = l.name
                 textSize = 14f
-                setTextColor(if (on) Color.WHITE else Milliy.LAZURI)
-                background = if (on) shape(Milliy.LAZURI, 16) else shape(Color.WHITE, 16, Milliy.OLTIN)
-                setPadding(dp(14), dp(8), dp(14), dp(8))
+                typeface = Ui.font(this@InterpreterActivity, if (on) 600 else 500)
+                setTextColor(if (on) T.onPrimary else T.text)
+                background = if (on) shape(T.primary, 99) else shape(T.surface, 99, T.border)
+                setPadding(dp(16), dp(10), dp(16), dp(10))
                 setOnClickListener {
                     lang = l
                     getSharedPreferences("hamroh", MODE_PRIVATE).edit().putString("interp_lang", l.code).apply()
@@ -153,7 +151,7 @@ class InterpreterActivity : Activity(), TextToSpeech.OnInitListener {
         log.addView(TextView(this).apply {
             text = t
             textSize = 14f
-            setTextColor(Milliy.SIYOH_SOFT)
+            setTextColor(T.text2)
             setPadding(0, dp(8), 0, dp(4))
         })
     }
@@ -161,12 +159,13 @@ class InterpreterActivity : Activity(), TextToSpeech.OnInitListener {
     private fun bubble(title: String, main: String, sub: String?, mine: Boolean): LinearLayout {
         val box = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = if (mine) shape(Color.WHITE, 16, Milliy.LAZURI) else shape(Color.WHITE, 16, Milliy.FIRUZA)
+            background = if (mine) shape(T.surface, 18, T.border) else shape(T.accentSoft, 18)
             setPadding(dp(14), dp(10), dp(14), dp(10))
         }
-        box.addView(TextView(this).apply { text = title; textSize = 12f; setTextColor(if (mine) Milliy.LAZURI else Milliy.FIRUZA); typeface = Typeface.DEFAULT_BOLD })
-        box.addView(TextView(this).apply { text = main; textSize = 22f; setTextColor(Milliy.SIYOH); setPadding(0, dp(4), 0, 0); setTextIsSelectable(true) })
-        if (sub != null) box.addView(TextView(this).apply { text = sub; textSize = 15f; setTextColor(Milliy.SIYOH_SOFT); setPadding(0, dp(4), 0, 0) })
+        box.addView(TextView(this).apply { text = title; textSize = 12f; setTextColor(if (mine) T.text2 else T.accent); typeface = Ui.font(this@InterpreterActivity, 700) })
+        box.addView(TextView(this).apply { text = main; textSize = 22f; setTextColor(T.text); setPadding(0, dp(4), 0, 0); setTextIsSelectable(true) })
+        if (sub != null) box.addView(TextView(this).apply { text = sub; textSize = 15f; setTextColor(T.text2); setPadding(0, dp(4), 0, 0) })
+        Ui.restyle(this, box)
         log.addView(box, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(10) })
         scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
         return box
@@ -267,18 +266,19 @@ JSON: {"ozbekcha":"tarjima","javob_uz":"taklif qilinayotgan javob o'zbekcha","ja
         if (foreign.isBlank()) return
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            background = shape(Color.parseColor("#FFF6DD"), 16, Milliy.OLTIN)
+            background = shape(T.accentSoft, 18, T.accent)
             setPadding(dp(14), dp(10), dp(14), dp(10))
         }
-        card.addView(TextView(this).apply { text = "Shunday deyinmi?"; textSize = 15f; setTextColor(Milliy.LAZURI); typeface = Typeface.DEFAULT_BOLD })
-        card.addView(TextView(this).apply { text = "«$uz»"; textSize = 17f; setTextColor(Milliy.SIYOH); setPadding(0, dp(4), 0, 0) })
-        card.addView(TextView(this).apply { text = foreign + if (pron.isNotBlank()) "\n($pron)" else ""; textSize = 15f; setTextColor(Milliy.SIYOH_SOFT); setPadding(0, dp(4), 0, 0) })
+        card.addView(TextView(this).apply { text = "Shunday deyinmi?"; textSize = 15f; setTextColor(T.text); typeface = Ui.font(this@InterpreterActivity, 700) })
+        card.addView(TextView(this).apply { text = "«$uz»"; textSize = 17f; setTextColor(T.text); setPadding(0, dp(4), 0, 0) })
+        card.addView(TextView(this).apply { text = foreign + if (pron.isNotBlank()) "\n($pron)" else ""; textSize = 15f; setTextColor(T.text2); setPadding(0, dp(4), 0, 0) })
         val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; setPadding(0, dp(8), 0, 0) }
         row.addView(Button(this).apply {
             text = "Ha, ayt"
             isAllCaps = false
-            setTextColor(Color.WHITE)
-            background = shape(Milliy.LAZURI, 12)
+            setTextColor(T.onPrimary)
+            stateListAnimator = null
+            background = shape(T.primary, 14)
             setOnClickListener {
                 speak(foreign, lang.locale)
                 history.add("O'zbek (javob): $uz")
@@ -288,8 +288,9 @@ JSON: {"ozbekcha":"tarjima","javob_uz":"taklif qilinayotgan javob o'zbekcha","ja
         row.addView(Button(this).apply {
             text = "O'zim aytaman"
             isAllCaps = false
-            setTextColor(Milliy.LAZURI)
-            background = shape(Color.WHITE, 12, Milliy.OLTIN)
+            setTextColor(T.text)
+            stateListAnimator = null
+            background = shape(T.surface, 14, T.border)
             setOnClickListener { card.visibility = View.GONE; listen(REQ_ME, "uz-UZ") }
         }, LinearLayout.LayoutParams(0, dp(46), 1f).apply { marginStart = dp(8) })
         card.addView(row)

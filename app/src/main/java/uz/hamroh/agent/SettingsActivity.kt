@@ -27,42 +27,24 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val green = Milliy.LAZURI
-        window.statusBarColor = Milliy.LAZURI_DARK
+        T.init(this)
+        Ui.systemBars(this)
+        val green = T.primary
 
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(20), dp(24), dp(20), dp(24))
         }
-        fun label(t: String) = TextView(this).apply {
-            text = t
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Milliy.SIYOH)
-            setPadding(0, dp(18), 0, dp(6))
-        }
-        fun field() = EditText(this).apply {
-            textSize = 16f
-            background = GradientDrawable().apply { setColor(Milliy.QOGOZ); setStroke(dp(1), Milliy.OLTIN_LIGHT); cornerRadius = dp(12).toFloat() }
-            setPadding(dp(14), dp(12), dp(14), dp(12))
-        }
+        fun label(t: String) = Ui.label(this, t)
+        fun field() = Ui.field(this, "")
 
         val header = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            background = GirihDrawable(cell = dp(44).toFloat())
-            setPadding(dp(20), dp(28), dp(20), dp(24))
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(dp(8), dp(10), dp(20), dp(4))
         }
-        header.addView(TextView(this).apply {
-            text = "Sozlamalar"
-            textSize = 28f
-            typeface = Typeface.create("serif", Typeface.BOLD)
-            setTextColor(Color.WHITE)
-        })
-        header.addView(TextView(this).apply {
-            text = "Hamroh — sizning shaxsiy yordamchingiz"
-            textSize = 14f
-            setTextColor(Milliy.OLTIN_LIGHT)
-        })
+        header.addView(Ui.iconButton(this, R.drawable.ph_x, "Yopish") { finish() })
+        header.addView(Ui.text(this, "Sozlamalar", 22f, T.text, 700).apply { setPadding(dp(6), 0, 0, 0) })
 
         col.addView(label("Qaysi AI bilan ishlaymiz"))
         val spinner = Spinner(this)
@@ -71,7 +53,7 @@ class SettingsActivity : Activity() {
 
         // --- Hamroh Pro bo'limi ---
         val proBox = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        val proStatus = TextView(this).apply { textSize = 15f; setTextColor(Milliy.LAZURI); setPadding(0, dp(10), 0, 0) }
+        val proStatus = TextView(this).apply { textSize = 15f; setTextColor(T.text); setPadding(0, dp(10), 0, 0) }
         proBox.addView(proStatus)
         proBox.addView(label("Faollashtirish kodi"))
         val codeField = field().apply {
@@ -83,7 +65,7 @@ class SettingsActivity : Activity() {
             text = "Faollashtirish"
             isAllCaps = false
             setTextColor(Color.WHITE)
-            background = GradientDrawable().apply { setColor(Milliy.FIRUZA); cornerRadius = dp(14).toFloat() }
+            tag = "accent"
         }
         proBox.addView(activate, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(10) })
         proBox.addView(label("Server manzili"))
@@ -93,14 +75,14 @@ class SettingsActivity : Activity() {
             textSize = 14f
         }
         proBox.addView(serverField)
-        val refText = TextView(this).apply { textSize = 14f; setTextColor(Milliy.SIYOH); setPadding(0, dp(12), 0, 0) }
+        val refText = TextView(this).apply { textSize = 14f; setTextColor(T.text); setPadding(0, dp(12), 0, 0) }
         proBox.addView(refText)
         val shareRef = Button(this).apply { text = "Do'stga yuborish"; isAllCaps = false; visibility = View.GONE }
         proBox.addView(shareRef, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)))
         proBox.addView(label("Kompyuterni ulash"))
         proBox.addView(TextView(this).apply {
             text = "Kompyuterdagi Hamroh → Sozlamalar → «Telefonni ulash» bosilganda chiqqan 6 raqamli kodni kiriting. Keyin telefondan «kompyuterda …» deb buyruq bera olasiz."
-            textSize = 12f; setTextColor(Milliy.SIYOH_SOFT)
+            textSize = 12f; setTextColor(T.text2)
         })
         val pairField = field().apply { hint = "123456"; inputType = InputType.TYPE_CLASS_NUMBER }
         proBox.addView(pairField)
@@ -170,7 +152,7 @@ class SettingsActivity : Activity() {
         keyBox.addView(label("Model"))
         val model = field()
         keyBox.addView(model)
-        val help = TextView(this).apply { textSize = 13f; setTextColor(Milliy.SIYOH_SOFT); setPadding(0, dp(6), 0, 0) }
+        val help = TextView(this).apply { textSize = 13f; setTextColor(T.text2); setPadding(0, dp(6), 0, 0) }
         col.addView(help)
 
         val speak = CheckBox(this).apply {
@@ -189,7 +171,7 @@ class SettingsActivity : Activity() {
         }
         col.addView(TextView(this).apply {
             text = "Odatiy: bepul ovoz — telefonning o'z ovoz xizmati (Android 13+)."
-            textSize = 12f; setTextColor(Milliy.SIYOH_SOFT)
+            textSize = 12f; setTextColor(T.text2)
         })
         col.addView(goodVoice)
         val voiceKey = field().apply {
@@ -228,7 +210,7 @@ class SettingsActivity : Activity() {
             hint = "08:00"
             inputType = InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_TIME
         }
-        col.addView(TextView(this).apply { text = "Xulosa vaqti (soat:daqiqa)"; textSize = 13f; setTextColor(Milliy.SIYOH_SOFT) })
+        col.addView(TextView(this).apply { text = "Xulosa vaqti (soat:daqiqa)"; textSize = 13f; setTextColor(T.text2) })
         col.addView(briefTime)
         val proactive = CheckBox(this).apply {
             text = "Muhim xabarlarni o'zim aytib turay (har 3 soatda tekshiraman)"
@@ -246,7 +228,7 @@ class SettingsActivity : Activity() {
         col.addView(label("Telegram bot (o'z botingiz)"))
         col.addView(TextView(this).apply {
             text = "1) Telegram'da @BotFather → /newbot → bot nomini yozing\n2) Berilgan tokenni shu yerga qo'ying va «Ulash»ni bosing\n3) Botingizga chiqqan kodni yuboring: /start 123456\nShundan keyin botga yozgan buyruqlaringizni Hamroh telefonda bajaradi."
-            textSize = 13f; setTextColor(Milliy.SIYOH_SOFT)
+            textSize = 13f; setTextColor(T.text2)
         })
         val tgField = field().apply {
             hint = "123456789:AAF…"
@@ -254,7 +236,7 @@ class SettingsActivity : Activity() {
             setText(Prefs.tgToken(this@SettingsActivity))
         }
         col.addView(tgField)
-        val tgStatus = TextView(this).apply { textSize = 14f; setTextColor(Milliy.LAZURI); setPadding(0, dp(6), 0, 0) }
+        val tgStatus = TextView(this).apply { textSize = 14f; setTextColor(T.text); setPadding(0, dp(6), 0, 0) }
         tgStatus.text = when {
             Prefs.tgOwner(this) != 0L -> "Bot ulangan ✓ (${TelegramBotService.status})"
             Prefs.tgCode(this).isNotBlank() -> "Botingizga yuboring: /start ${Prefs.tgCode(this)}"
@@ -296,7 +278,7 @@ class SettingsActivity : Activity() {
         col.addView(TextView(this).apply {
             text = "Xabarlar faqat shu telefonda saqlanadi. Xulosa tayyorlash uchun AI'ga yuboriladi."
             textSize = 12f
-            setTextColor(Milliy.SIYOH_SOFT)
+            setTextColor(T.text2)
         })
 
         val current = Prefs.provider(this)
@@ -319,7 +301,7 @@ class SettingsActivity : Activity() {
         col.addView(Button(this).apply {
             text = "Saqlash"
             setTextColor(Color.WHITE)
-            background = GradientDrawable().apply { setColor(green); cornerRadius = dp(14).toFloat() }
+            tag = "primary"
             setOnClickListener {
                 val prov = Prefs.PROVIDERS[spinner.selectedItemPosition]
                 val ctx = this@SettingsActivity
@@ -369,15 +351,14 @@ class SettingsActivity : Activity() {
         col.addView(TextView(this).apply {
             text = "Asosiy yordamchi qilsangiz, quvvat yoki «Home» tugmasini bosib turganda Hamroh darrov ochiladi va sizni tinglaydi.\n\nKalit faqat shu telefonda saqlanadi va faqat siz tanlagan AI'ga yuboriladi."
             textSize = 13f
-            setTextColor(Milliy.SIYOH_SOFT)
+            setTextColor(T.text2)
             setPadding(0, dp(16), 0, 0)
         })
 
-        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Milliy.QOGOZ) }
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(T.bg) }
         page.addView(header)
-        page.addView(View(this).apply { background = BorderDrawable() },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(12)))
         page.addView(col)
-        setContentView(ScrollView(this).apply { setBackgroundColor(Milliy.QOGOZ); addView(page) })
+        Ui.restyle(this, col)
+        setContentView(ScrollView(this).apply { setBackgroundColor(T.bg); addView(page) })
     }
 }

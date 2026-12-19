@@ -37,6 +37,7 @@ class HamrohService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        T.init(this)
         overlay = Overlay(this)
         instance = this
         refreshBubble()

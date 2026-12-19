@@ -37,7 +37,7 @@ object Notifier {
             .setContentTitle(title)
             .setContentText(text)
             .setStyle(Notification.BigTextStyle().bigText(text))
-            .setColor(Milliy.LAZURI)
+            .setColor(Milliy.GOLD)
             .setContentIntent(pi)
             .setAutoCancel(true)
             .build()

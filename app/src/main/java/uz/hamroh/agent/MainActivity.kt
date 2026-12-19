@@ -7,8 +7,6 @@ import android.content.ComponentName
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Color
-import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -17,7 +15,6 @@ import android.view.Gravity
 import android.view.KeyEvent
 import android.view.View
 import android.view.inputmethod.EditorInfo
-import android.widget.Button
 import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.LinearLayout
@@ -27,7 +24,7 @@ import android.widget.Toast
 import java.util.Calendar
 
 /**
- * Asosiy oyna (Claude Duet uslubida):
+ * Asosiy oyna (Claude Duet uslubida, «premium va sokin» dizayn):
  * Bugun · Suhbat · Vazifalar · Xotira — pastda buyruq maydoni doim ko'rinadi.
  */
 class MainActivity : Activity() {
@@ -42,24 +39,27 @@ class MainActivity : Activity() {
         private var askedPerms = false
     }
 
-    private val tabs = listOf("bugun" to "Bugun", "suhbat" to "Suhbat", "vazifalar" to "Vazifalar", "xotira" to "Xotira")
+    private data class Tab(val key: String, val label: String, val icon: Int, val iconOn: Int)
+    private data class Q(val icon: Int, val label: String, val prompt: String, val gold: Boolean = false)
+
+    private val tabs = listOf(
+        Tab("bugun", "Bugun", R.drawable.ph_house, R.drawable.ph_house_fill),
+        Tab("suhbat", "Suhbat", R.drawable.ph_chat_circle_text, R.drawable.ph_chat_circle_text_fill),
+        Tab("vazifalar", "Vazifalar", R.drawable.ph_list_checks, R.drawable.ph_list_checks_fill),
+        Tab("xotira", "Xotira", R.drawable.ph_brain, R.drawable.ph_brain_fill),
+    )
     private var tab = "bugun"
     private lateinit var content: FrameLayout
     private lateinit var tabBar: LinearLayout
     private lateinit var input: EditText
-    private lateinit var send: Button
+    private lateinit var sendBtn: FrameLayout
     private lateinit var who: TextView
     private var chatList: LinearLayout? = null
     private var chatScroll: ScrollView? = null
     private var statusView: TextView? = null
 
-    private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private fun dp(v: Int) = Ui.dp(this, v)
     private val big get() = Prefs.bigMode(this)
-    private fun fs(size: Float) = if (big) size * 1.3f else size
-    private fun round(color: Int, r: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(r).toFloat() }
-    private fun framed(color: Int, r: Int, stroke: Int) = GradientDrawable().apply {
-        setColor(color); cornerRadius = dp(r).toFloat(); setStroke(dp(1), stroke)
-    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -68,8 +68,9 @@ class MainActivity : Activity() {
             finish()
             return
         }
+        T.init(this)
         Voice.init(this)
-        window.statusBarColor = Milliy.LAZURI_DARK
+        Ui.systemBars(this)
         setContentView(buildUi())
         tab = savedInstanceState?.getString("tab") ?: "bugun"
         handleIntent(intent)
@@ -109,6 +110,7 @@ class MainActivity : Activity() {
         }
     }
 
+    // ======================== Kiruvchi so'rovlar ========================
     private fun handleIntent(i: Intent?) {
         if (i == null) return
         i.getStringExtra(EXTRA_TAB)?.let { tab = it; i.removeExtra(EXTRA_TAB) }
@@ -123,7 +125,7 @@ class MainActivity : Activity() {
             tab = "suhbat"
             input.setText(t)
             input.setSelection(input.text.length)
-            Toast.makeText(this, "Tekshirib, ➤ ni bosing", Toast.LENGTH_SHORT).show()
+            Toast.makeText(this, "Tekshirib, yuborish tugmasini bosing", Toast.LENGTH_SHORT).show()
             return
         }
         when (i.action) {
@@ -155,8 +157,8 @@ class MainActivity : Activity() {
         tab = "suhbat"
         input.post {
             showTab("suhbat")
-            addBubble(true, "🎙 Ovozli xabar")
-            statusView = addBubble(false, "Tinglayapman…", save = false)
+            addBubble(true, "Ovozli xabar")
+            statusView = addThinking("Tinglayapman…")
             Thread {
                 val res = try { Transcriber.handle(applicationContext, uri, mime) } catch (e: Exception) { "⚠ ${e.message}" }
                 Store.addChat(applicationContext, false, res)
@@ -167,37 +169,24 @@ class MainActivity : Activity() {
 
     // ======================== Asosiy tuzilma ========================
     private fun buildUi(): View {
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Milliy.QOGOZ) }
+        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(T.bg) }
 
+        // Yuqori panel: logotip, nom, holat, sozlamalar
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = GirihDrawable(cell = dp(44).toFloat())
-            setPadding(dp(16), dp(14), dp(12), dp(14))
+            setPadding(dp(16), dp(10), dp(8), dp(6))
         }
-        top.addView(View(this).apply { background = StarDrawable() }, LinearLayout.LayoutParams(dp(34), dp(34)))
+        top.addView(Ui.logo(this, 34))
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(10), 0, 0, 0) }
-        titles.addView(TextView(this).apply {
-            text = "Hamroh"
-            setTextColor(Color.WHITE)
-            textSize = 22f
-            typeface = Typeface.create("serif", Typeface.BOLD)
-            setShadowLayer(6f, 0f, 2f, Milliy.LAZURI_DARK)
-        })
-        who = TextView(this).apply { setTextColor(Milliy.OLTIN_LIGHT); textSize = 12f }
+        titles.addView(Ui.text(this, "Hamroh", 19f, T.text, 700))
+        who = Ui.text(this, "", 12f, T.text2)
         titles.addView(who)
         top.addView(titles, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        top.addView(Button(this).apply {
-            text = "⚙"
-            textSize = 18f
-            setTextColor(Milliy.LAZURI)
-            background = framed(Milliy.OLTIN_LIGHT, 22, Milliy.OLTIN)
-            contentDescription = "Sozlamalar"
-            setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
-        }, LinearLayout.LayoutParams(dp(44), dp(44)))
+        top.addView(Ui.iconButton(this, R.drawable.ph_gear_six, "Sozlamalar") {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        })
         root.addView(top)
-        root.addView(View(this).apply { background = BorderDrawable() },
-            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(10)))
 
         content = FrameLayout(this)
         root.addView(content, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
@@ -206,78 +195,91 @@ class MainActivity : Activity() {
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            background = framed(Color.WHITE, 0, Milliy.OLTIN_LIGHT)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setPadding(dp(12), dp(8), dp(12), dp(8))
+        }
+        val pill = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = Ui.shape(this@MainActivity, T.surface, 26, T.border)
+            setPadding(dp(16), 0, dp(4), 0)
+            minimumHeight = dp(52)
         }
         input = EditText(this).apply {
             hint = "Hamroh'ga yozing…"
-            textSize = fs(16f)
+            textSize = 15f * Ui.scale(this@MainActivity)
+            typeface = Ui.font(this@MainActivity)
+            setTextColor(T.text)
+            setHintTextColor(T.text2)
+            background = null
             maxLines = 5
-            background = framed(Milliy.QOGOZ, 22, Milliy.OLTIN_LIGHT)
-            setPadding(dp(14), dp(10), dp(14), dp(10))
+            setPadding(0, dp(12), 0, dp(12))
             imeOptions = EditorInfo.IME_ACTION_SEND
             setOnEditorActionListener { _, id, ev ->
                 if (id == EditorInfo.IME_ACTION_SEND || ev?.keyCode == KeyEvent.KEYCODE_ENTER) { submit(); true } else false
             }
         }
-        bottom.addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-        bottom.addView(Button(this).apply {
-            text = "🎤"
-            textSize = 18f
-            background = framed(Milliy.OLTIN_LIGHT, 24, Milliy.OLTIN)
-            contentDescription = "Ovoz bilan"
-            setOnClickListener { startVoice() }
-        }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
-        send = Button(this).apply {
-            text = "➤"
-            textSize = 18f
-            setTextColor(Color.WHITE)
-            background = round(Milliy.FIRUZA, 24)
-            contentDescription = "Yuborish"
-            setOnClickListener { if (Agent.running) Agent.stop() else submit() }
+        pill.addView(input, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        pill.addView(Ui.iconButton(this, R.drawable.ph_microphone, "Ovoz bilan aytish", T.text2, size = 44) { startVoice() })
+        bottom.addView(pill, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        sendBtn = Ui.iconButton(this, R.drawable.ph_paper_plane_right, "Yuborish", T.onPrimary, T.primary, 52) {
+            if (Agent.running) Agent.stop() else submit()
         }
-        bottom.addView(send, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
+        bottom.addView(sendBtn, LinearLayout.LayoutParams(dp(52), dp(52)).apply { marginStart = dp(8) })
         root.addView(bottom)
 
         // Bo'limlar paneli
+        root.addView(Ui.divider(this))
         tabBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Milliy.LAZURI)
-            setPadding(dp(4), dp(4), dp(4), dp(6))
+            setBackgroundColor(T.surface)
+            setPadding(dp(6), dp(6), dp(6), dp(8))
         }
         root.addView(tabBar)
         return root
     }
 
+    private fun setSendState(running: Boolean) {
+        sendBtn.removeAllViews()
+        sendBtn.background = Ui.ripple(Ui.oval(if (running) T.danger else T.primary), Ui.oval(Color.WHITE))
+        sendBtn.contentDescription = if (running) "To'xtatish" else "Yuborish"
+        sendBtn.addView(Ui.icon(this, if (running) R.drawable.ph_stop else R.drawable.ph_paper_plane_right,
+            if (running) Color.WHITE else T.onPrimary, 22),
+            FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+    }
+
     private fun renderTabBar() {
         tabBar.removeAllViews()
         val waiting = Store.tasks(this).count { it.status == Store.WAITING }
-        val shown = if (big) tabs.filter { it.first == "bugun" || it.first == "suhbat" } else tabs
-        shown.forEach { (key, label) ->
-            val active = key == tab
+        val shown = if (big) tabs.filter { it.key == "bugun" || it.key == "suhbat" } else tabs
+        shown.forEach { t ->
+            val active = t.key == tab
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = Gravity.CENTER
-                setPadding(0, dp(6), 0, dp(4))
-                background = if (active) round(Color.parseColor("#22FFFFFF"), 12) else null
                 isClickable = true
-                contentDescription = label
-                setOnClickListener { showTab(key) }
+                isFocusable = true
+                background = Ui.ripple(null, Ui.shape(this@MainActivity, Color.WHITE, 16))
+                contentDescription = t.label + if (active) ", tanlangan" else ""
+                setOnClickListener { showTab(t.key) }
             }
-            item.addView(View(this).apply {
-                background = if (active) StarDrawable() else GradientDrawable().apply {
-                    shape = GradientDrawable.OVAL; setStroke(dp(2), Milliy.OLTIN_LIGHT); setColor(Color.TRANSPARENT)
-                }
-            }, LinearLayout.LayoutParams(dp(18), dp(18)))
-            item.addView(TextView(this).apply {
-                text = if (key == "vazifalar" && waiting > 0) "$label ($waiting)" else label
-                textSize = 12f
+            val pillBox = FrameLayout(this).apply {
+                background = if (active) Ui.shape(this@MainActivity, T.accentSoft, 16) else null
+            }
+            pillBox.addView(Ui.icon(this, if (active) t.iconOn else t.icon, if (active) T.accent else T.text2, 22),
+                FrameLayout.LayoutParams(dp(22), dp(22), Gravity.CENTER))
+            if (t.key == "vazifalar" && waiting > 0) {
+                pillBox.addView(Ui.text(this, waiting.toString(), 10f, Color.WHITE, 700).apply {
+                    gravity = Gravity.CENTER
+                    background = Ui.shape(this@MainActivity, T.danger, 99)
+                    setPadding(dp(5), 0, dp(5), 0)
+                }, FrameLayout.LayoutParams(FrameLayout.LayoutParams.WRAP_CONTENT, dp(16), Gravity.TOP or Gravity.END).apply { topMargin = dp(1); rightMargin = dp(6) })
+            }
+            item.addView(pillBox, LinearLayout.LayoutParams(dp(60), dp(32)))
+            item.addView(Ui.text(this, t.label, 11.5f, if (active) T.text else T.text2, if (active) 700 else 500).apply {
                 gravity = Gravity.CENTER
-                setTextColor(if (active) Color.WHITE else Milliy.OLTIN_LIGHT)
-                if (active) typeface = Typeface.DEFAULT_BOLD
                 setPadding(0, dp(3), 0, 0)
             })
-            tabBar.addView(item, LinearLayout.LayoutParams(0, dp(54), 1f))
+            tabBar.addView(item, LinearLayout.LayoutParams(0, dp(60), 1f))
         }
     }
 
@@ -294,81 +296,64 @@ class MainActivity : Activity() {
             else -> todayView()
         }
         content.addView(v)
+        setSendState(Agent.running)
     }
 
-    // ======================== Yordamchi elementlar ========================
+    // ======================== Yordamchilar ========================
     private fun page(): Pair<ScrollView, LinearLayout> {
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), dp(16), dp(16), dp(24))
+            setPadding(dp(16), dp(6), dp(16), dp(24))
         }
-        return ScrollView(this).apply { addView(col) } to col
+        return ScrollView(this).apply { addView(col); isVerticalScrollBarEnabled = false } to col
     }
 
-    private fun heading(t: String, sub: String? = null): View = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        setPadding(0, dp(14), 0, dp(6))
-        addView(TextView(this@MainActivity).apply {
-            text = t
-            textSize = 18f
-            typeface = Typeface.create("serif", Typeface.BOLD)
-            setTextColor(Milliy.LAZURI)
-        })
-        if (sub != null) addView(TextView(this@MainActivity).apply { text = sub; textSize = 13f; setTextColor(Milliy.SIYOH_SOFT) })
+    private fun add(col: LinearLayout, v: View, top: Int = 8) {
+        col.addView(v, Ui.lp(this, top = top))
     }
 
-    private fun card(accent: Int = Milliy.OLTIN_LIGHT): LinearLayout = LinearLayout(this).apply {
-        orientation = LinearLayout.VERTICAL
-        background = framed(Color.WHITE, 16, accent)
-        elevation = dp(1).toFloat()
-        setPadding(dp(14), dp(12), dp(14), dp(12))
-    }
-
-    private fun addCard(col: LinearLayout, v: View) {
-        col.addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-    }
-
-    private fun txt(t: String, size: Float = 15f, color: Int = Milliy.SIYOH, bold: Boolean = false) = TextView(this).apply {
-        text = t
-        textSize = fs(size)
-        setTextColor(color)
-        setLineSpacing(0f, 1.15f)
-        if (bold) typeface = Typeface.DEFAULT_BOLD
-    }
-
-    private fun chip(t: String, color: Int) = TextView(this).apply {
-        text = t
-        textSize = 11f
-        setTextColor(Color.WHITE)
-        background = round(color, 10)
-        setPadding(dp(8), dp(2), dp(8), dp(2))
-    }
-
-    private fun smallButton(t: String, primary: Boolean, onClick: () -> Unit) = Button(this).apply {
-        text = t
-        textSize = 13f
-        isAllCaps = false
-        setTextColor(if (primary) Color.WHITE else Milliy.LAZURI)
-        background = if (primary) round(Milliy.LAZURI, 12) else framed(Color.WHITE, 12, Milliy.OLTIN)
-        setPadding(dp(14), 0, dp(14), 0)
-        setOnClickListener { onClick() }
-    }
+    private fun smallBtn(label: String, kind: Ui.Kind, onClick: () -> Unit): View =
+        Ui.button(this, label, kind, height = 42, onClick = onClick)
 
     private fun row(vararg views: View) = LinearLayout(this).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        setPadding(0, dp(8), 0, 0)
+        setPadding(0, dp(10), 0, 0)
         views.forEachIndexed { i, v ->
-            addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)).apply { if (i > 0) marginStart = dp(8) })
+            addView(v, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(42)).apply { if (i > 0) marginStart = dp(8) })
         }
     }
 
-    private fun statusColor(s: String) = when (s) {
-        Store.WAITING -> Milliy.ANOR
-        Store.ACTIVE -> Milliy.FIRUZA
-        Store.SCHEDULED -> Milliy.OLTIN
-        Store.DONE -> Color.parseColor("#2E7D4F")
-        else -> Milliy.SIYOH_SOFT
+    private fun iconTile(res: Int, gold: Boolean) = FrameLayout(this).apply {
+        background = Ui.shape(this@MainActivity, if (gold) T.accentSoft else T.surface2, 12)
+        addView(Ui.icon(this@MainActivity, res, if (gold) T.accent else T.text, 20), FrameLayout.LayoutParams(dp(20), dp(20), Gravity.CENTER))
+    }
+
+    private fun listCard(iconRes: Int, title: String, sub: String?, gold: Boolean = true, trailing: View? = null): LinearLayout {
+        val c = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = Ui.shape(this@MainActivity, T.surface, 18, T.border)
+            setPadding(dp(14), dp(12), dp(10), dp(12))
+        }
+        c.addView(iconTile(iconRes, gold), LinearLayout.LayoutParams(dp(40), dp(40)))
+        val texts = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(dp(12), 0, dp(4), 0) }
+        texts.addView(Ui.text(this, title, 14.5f, T.text, 600))
+        if (!sub.isNullOrBlank()) texts.addView(Ui.text(this, sub, 12.5f, T.text2))
+        c.addView(texts, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        if (trailing != null) c.addView(trailing)
+        return c
+    }
+
+    private fun sectionHead(col: LinearLayout, title: String, right: String? = null) {
+        val r = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM
+            setPadding(0, dp(22), 0, dp(2))
+        }
+        r.addView(Ui.text(this, title, 16f, T.text, 700), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        if (right != null) r.addView(Ui.text(this, right, 12.5f, T.text2, 500))
+        col.addView(r)
     }
 
     // ======================== BUGUN ========================
@@ -376,140 +361,154 @@ class MainActivity : Activity() {
         val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
         val g = when (h) { in 5..10 -> "Xayrli tong"; in 11..16 -> "Xayrli kun"; in 17..22 -> "Xayrli kech"; else -> "Xayrli tun" }
         val n = Prefs.name(this)
-        return if (n.isBlank()) g else "$g, $n"
+        return if (n.isBlank()) g else "$g,\n$n"
     }
 
     private fun todayView(): View {
         val (scroll, col) = page()
-        col.addView(TextView(this).apply {
-            text = greeting()
-            textSize = 26f
-            typeface = Typeface.create("serif", Typeface.BOLD)
-            setTextColor(Milliy.SIYOH)
-        })
-        col.addView(txt(Store.fmt(System.currentTimeMillis(), "d MMMM, EEEE"), 14f, Milliy.SIYOH_SOFT))
+        col.addView(Ui.text(this, greeting(), 26f, T.text, 700).apply { setLineSpacing(0f, 1.1f); setPadding(0, dp(6), 0, 0) })
+        col.addView(Ui.text(this, Store.fmt(System.currentTimeMillis(), "EEEE, d MMMM"), 13f, T.text2).apply { setPadding(0, dp(4), 0, 0) })
 
         // Ruxsatlar
         val missing = ArrayList<Pair<String, () -> Unit>>()
-        if (HamrohService.instance == null) missing.add("Telefonni boshqarish ruxsati" to {
+        if (HamrohService.instance == null) missing.add("Telefonni boshqarish" to {
             startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
         })
-        if (!notesAllowed()) missing.add("Xabarlarni ko'rish (xulosa va eslatmalar uchun)" to {
+        if (!notesAllowed()) missing.add("Xabarlarni ko'rish" to {
             startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
         })
         if (missing.isNotEmpty()) {
-            val c = card(Milliy.OLTIN)
-            c.background = framed(Color.parseColor("#FFF6DD"), 16, Milliy.OLTIN)
-            c.addView(txt("To'liq ishlashim uchun ruxsat kerak:", 14f, Milliy.SIYOH, bold = true))
-            missing.forEach { (label, action) -> c.addView(row(smallButton("Yoqish", true, action), txt(label, 13f))) }
-            addCard(col, c)
+            val c = Ui.card(this, T.surface, T.border)
+            c.addView(LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(Ui.icon(this@MainActivity, R.drawable.ph_warning_circle, T.accent, 20))
+                addView(Ui.text(this@MainActivity, "  To'liq ishlashim uchun ruxsat kerak", 14f, T.text, 600))
+            })
+            missing.forEach { (label, action) ->
+                c.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, dp(10), 0, 0)
+                    addView(Ui.text(this@MainActivity, label, 14f, T.text2), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                    addView(smallBtn("Yoqish", Ui.Kind.PRIMARY, action), LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(42)))
+                })
+            }
+            add(col, c, 16)
         }
 
-        // Ertalabki xulosa
-        col.addView(heading("☀ Kun xulosasi"))
-        val brief = card(Milliy.OLTIN)
+        // Kun xulosasi
+        val brief = Ui.card(this, T.accentSoft, null)
+        val at = Prefs.lastBriefAt(this)
+        brief.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(Ui.icon(this@MainActivity, R.drawable.ph_sun, T.accent, 18))
+            addView(Ui.text(this@MainActivity, "  KUN XULOSASI" + if (at > 0) " · ${Store.fmt(at, "HH:mm")}" else "", 12.5f, T.accent, 700))
+        })
         val briefText = Prefs.lastBrief(this)
-        val briefAt = Prefs.lastBriefAt(this)
-        val body = txt(if (briefText.isBlank()) "Har kuni soat ${Prefs.briefTime(this)} da kun xulosasini tayyorlab beraman: uchrashuvlar, javob kutayotgan xabarlar va ishlar." else briefText)
+        val body = Ui.text(this, briefText.ifBlank { "Har kuni soat ${Prefs.briefTime(this)} da kun xulosasini tayyorlayman: uchrashuvlar, javob kutayotgan xabarlar va ishlar." }, 14.5f, T.text)
+        body.setPadding(0, dp(6), 0, 0)
         brief.addView(body)
-        if (briefAt > 0) brief.addView(txt("Tayyorlandi: ${Store.fmt(briefAt)}", 12f, Milliy.SIYOH_SOFT).apply { setPadding(0, dp(6), 0, 0) })
-        brief.addView(row(smallButton(if (briefText.isBlank()) "Hozir tayyorla" else "Yangilash", true) {
+        brief.addView(row(smallBtn(if (briefText.isBlank()) "Hozir tayyorla" else "Yangilash", Ui.Kind.SECONDARY) {
             body.text = "Tayyorlanmoqda…"
             Thread {
                 val t = try { Brief.run(applicationContext, notify = false) } catch (e: Exception) { "⚠ ${e.message}" }
                 runOnUiThread { if (tab == "bugun") showTab("bugun") else body.text = t }
             }.start()
         }))
-        addCard(col, brief)
-
-        // Tezkor ishlar
-        col.addView(heading("Tezkor ishlar"))
-        val quick = listOf(
-            "🌐 Tarjimon" to "#tarjimon",
-            "👀 Ekranga qara" to "#ekran",
-            "💡 Kommunal qarzlar" to "Click yoki Payme ilovasini ochib, kommunal to'lovlar (gaz, svet, suv) bo'yicha qarzlarimni ko'rsat. To'lov qilma, faqat ko'rsat.",
-            "🏛 my.gov.uz" to "my.gov.uz da kerakli xizmatni qanday olishni qadamma-qadam tushuntir: ",
-            "✉ Xatga javob" to "Shu xatni o'zbekchaga tarjima qil va javob loyihasini xat tilida yoz:\n",
-            "🛍 Mijozlarga javob" to "Telegramdagi javobsiz mijoz xabarlarini top va har biriga javob loyihasini tayyorla. Yuborishdan oldin so'ra.",
-            "📒 Savdo yozish" to "Savdo daftariga yoz: ",
-            "💸 Qarz yozish" to "Qarz daftariga yoz: ",
-            "💊 Dori eslatmasi" to "Har kuni soat 08:00 da dori ichishni eslat",
-            "🛡 Xabarni tekshir" to "Shu xabar firibgarlik emasmi? Tekshir:\n",
-            "🎙 Ovozli xabar" to "",
-            "🖥 Kompyuterga" to "Kompyuterda: ",
-        ).let { if (big) it.filter { q -> q.first.contains("Tarjimon") || q.first.contains("Ekranga") || q.first.contains("Dori") || q.first.contains("Xabarni") || q.first.contains("Ovozli") } else it }
-        var line: LinearLayout? = null
-        quick.forEachIndexed { i, (label, prompt) ->
-            if (i % 2 == 0) {
-                line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-                col.addView(line, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
-            }
-            line?.addView(Button(this).apply {
-                text = label
-                textSize = fs(13f)
-                isAllCaps = false
-                gravity = Gravity.START or Gravity.CENTER_VERTICAL
-                setTextColor(Milliy.SIYOH)
-                setPadding(dp(12), 0, dp(8), 0)
-                background = framed(Color.WHITE, 14, Milliy.OLTIN_LIGHT)
-                setOnClickListener {
-                    if (prompt == "#tarjimon") {
-                        startActivity(Intent(this@MainActivity, InterpreterActivity::class.java))
-                    } else if (prompt == "#ekran") {
-                        addTip("Kerakli ilovani oching va ekran chetidagi oltin yulduzni bosing — Hamroh ekranga qarab, nima qilishni aytadi.")
-                    } else if (prompt.isEmpty()) {
-                        addTip("Telegramda ovozli xabarni bosib turing → «Ulashish» → «Hamroh». Men uni yozuvga aylantirib, qisqa mazmunini aytaman.")
-                    } else {
-                        showTab("suhbat")
-                        input.setText(prompt)
-                        input.setSelection(input.text.length)
-                        input.requestFocus()
-                    }
-                }
-            }, LinearLayout.LayoutParams(0, dp(if (big) 64 else 52), 1f).apply { if (i % 2 == 1) marginStart = dp(8) })
-        }
-
-        // Daftar
-        if (!big && (Store.sales(this).isNotEmpty() || Store.debts(this).any { !it.closed })) {
-            col.addView(heading("📒 Daftar"))
-            val d = card()
-            d.addView(txt(Store.ledgerText(this), 14f))
-            addCard(col, d)
-        }
+        add(col, brief, 16)
 
         // Sizni kutmoqda
         val waiting = Store.tasks(this).filter { it.status == Store.WAITING }.takeLast(10).reversed()
-        col.addView(heading("Sizni kutmoqda", if (waiting.isEmpty()) "Hozircha hech narsa yo'q — hammasi joyida ✓" else null))
-        waiting.forEach { t ->
-            val c = card(Milliy.ANOR)
-            c.addView(txt(t.title, 15f, bold = true))
-            c.addView(txt(Store.fmt(t.created), 12f, Milliy.SIYOH_SOFT))
-            c.addView(row(
-                smallButton("Bajar", true) { runSuggested(t) },
-                smallButton("Kerak emas", false) { Store.updateTask(this, t.id, status = Store.DONE, result = "Kerak emas deb belgilandi"); showTab("bugun") },
-            ))
-            addCard(col, c)
+        if (waiting.isNotEmpty()) {
+            sectionHead(col, "Sizni kutmoqda", waiting.size.toString())
+            waiting.forEach { t ->
+                val c = Ui.card(this, T.surface, T.border)
+                val holder = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                holder.addView(View(this).apply { background = Ui.shape(this@MainActivity, T.danger, 2) },
+                    LinearLayout.LayoutParams(dp(3), LinearLayout.LayoutParams.MATCH_PARENT).apply { marginEnd = dp(12) })
+                val inner = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+                inner.addView(Ui.text(this, t.title, 14.5f, T.text, 700))
+                inner.addView(Ui.text(this, Store.fmt(t.created), 12f, T.text2))
+                inner.addView(row(
+                    smallBtn("Bajar", Ui.Kind.PRIMARY) { runSuggested(t) },
+                    smallBtn("Kerak emas", Ui.Kind.SECONDARY) {
+                        Store.updateTask(this, t.id, status = Store.DONE, result = "Kerak emas deb belgilandi"); showTab("bugun")
+                    },
+                ))
+                holder.addView(inner, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                c.addView(holder)
+                add(col, c)
+            }
+        }
+
+        // Tezkor ishlar
+        sectionHead(col, "Tezkor ishlar")
+        var quick = listOf(
+            Q(R.drawable.ph_eye, "Ekranga qara", "#ekran", true),
+            Q(R.drawable.ph_translate, "Tarjimon", "#tarjimon", true),
+            Q(R.drawable.ph_waveform, "Ovozli xabar", ""),
+            Q(R.drawable.ph_shield_check, "Xabarni tekshir", "Shu xabar firibgarlik emasmi? Tekshir:\n"),
+            Q(R.drawable.ph_envelope_simple, "Xatga javob", "Shu xatni o'zbekchaga tarjima qil va javob loyihasini xat tilida yoz:\n"),
+            Q(R.drawable.ph_storefront, "Mijozlarga javob", "Telegramdagi javobsiz mijoz xabarlarini top va har biriga javob loyihasini tayyorla. Yuborishdan oldin so'ra."),
+            Q(R.drawable.ph_receipt, "Savdo yozish", "Savdo daftariga yoz: "),
+            Q(R.drawable.ph_hand_coins, "Qarz yozish", "Qarz daftariga yoz: "),
+            Q(R.drawable.ph_pill, "Dori eslatmasi", "Har kuni soat 08:00 da dori ichishni eslat"),
+            Q(R.drawable.ph_lightbulb, "Kommunal qarzlar", "Click yoki Payme ilovasini ochib, kommunal to'lovlar (gaz, svet, suv) bo'yicha qarzlarimni ko'rsat. To'lov qilma, faqat ko'rsat."),
+            Q(R.drawable.ph_bank, "my.gov.uz", "my.gov.uz da kerakli xizmatni qanday olishni qadamma-qadam tushuntir: "),
+            Q(R.drawable.ph_desktop, "Kompyuterga", "Kompyuterda: "),
+        )
+        if (big) quick = quick.filter { it.label in setOf("Ekranga qara", "Tarjimon", "Ovozli xabar", "Xabarni tekshir", "Dori eslatmasi") }
+        var line: LinearLayout? = null
+        quick.forEachIndexed { i, q ->
+            if (i % 2 == 0) {
+                val l = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                col.addView(l, Ui.lp(this, top = 8))
+                line = l
+            }
+            val tile = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = Ui.ripple(Ui.shape(this@MainActivity, T.surface, 16, T.border), Ui.shape(this@MainActivity, Color.WHITE, 16))
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                isClickable = true
+                isFocusable = true
+                contentDescription = q.label
+                setOnClickListener { onQuick(q) }
+            }
+            tile.addView(iconTile(q.icon, q.gold), LinearLayout.LayoutParams(dp(36), dp(36)))
+            tile.addView(Ui.text(this, q.label, 13.5f, T.text, 600).apply { setPadding(0, dp(8), 0, 0) })
+            line?.addView(tile, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { if (i % 2 == 1) marginStart = dp(8) })
         }
 
         // Rejalashtirilgan
-        val scheduled = Store.tasks(this).filter { it.status == Store.SCHEDULED }.sortedBy { it.nextAt }.take(8)
-        col.addView(heading("Rejalashtirilgan", if (scheduled.isEmpty()) "Masalan: «Har kuni soat 9 da dollar kursini aytib tur»" else null))
-        scheduled.forEach { t ->
-            val c = card()
-            c.addView(LinearLayout(this).apply {
-                orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(chip(Store.fmt(t.nextAt, "HH:mm"), Milliy.OLTIN))
-                addView(txt("  " + t.title + if (t.repeat == "daily") "  · har kuni" else "", 14f))
-            })
-            addCard(col, c)
+        val scheduled = Store.tasks(this).filter { it.status == Store.SCHEDULED }.sortedBy { it.nextAt }.take(6)
+        if (scheduled.isNotEmpty()) {
+            sectionHead(col, "Rejalashtirilgan", scheduled.size.toString())
+            scheduled.forEach { t ->
+                val icon = if (t.prompt.startsWith("ESLATMA:")) R.drawable.ph_bell else R.drawable.ph_clock
+                add(col, listCard(icon, t.title.removePrefix("Eslatma: "),
+                    (if (t.repeat == "daily") "Har kuni · " else Store.fmt(t.nextAt, "dd.MM") + " · ") + Store.fmt(t.nextAt, "HH:mm")))
+            }
         }
         return scroll
     }
 
-    private fun addTip(text: String) {
-        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    private fun onQuick(q: Q) {
+        when (q.prompt) {
+            "#tarjimon" -> startActivity(Intent(this, InterpreterActivity::class.java))
+            "#ekran" -> tip("Kerakli ilovani oching va ekran chetidagi oltin yulduzni bosing — Hamroh ekranga qarab, nima qilishni aytadi.")
+            "" -> tip("Telegramda ovozli xabarni bosib turing → «Ulashish» → «Hamroh». Men uni yozuvga aylantirib, qisqa mazmunini aytaman.")
+            else -> {
+                showTab("suhbat")
+                input.setText(q.prompt)
+                input.setSelection(input.text.length)
+                input.requestFocus()
+            }
+        }
     }
+
+    private fun tip(text: String) = Toast.makeText(this, text, Toast.LENGTH_LONG).show()
 
     private fun notesAllowed(): Boolean {
         val flat = Settings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
@@ -527,46 +526,49 @@ class MainActivity : Activity() {
         val (scroll, col) = page()
         chatList = col
         chatScroll = scroll
-        col.addView(LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.END
-            addView(smallButton("Yangi suhbat", false) {
-                Agent.clearMemory()
-                Store.clearChatView(this@MainActivity)
-                showTab("suhbat")
-            }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(38)))
-        })
+        val head = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.END }
+        head.addView(Ui.button(this, "Yangi suhbat", Ui.Kind.GHOST, R.drawable.ph_plus, 40) {
+            Agent.clearMemory()
+            Store.clearChatView(this)
+            showTab("suhbat")
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(40)))
+        col.addView(head)
         val lines = Store.chatForView(this)
         if (lines.isEmpty()) {
             val n = Prefs.name(this)
             addBubble(false, "Salom${if (n.isNotBlank()) ", $n" else ""}! Nima qilay? Masalan: «Telegramda onamga ertaga boraman deb yoz», «har kuni soat 8 da ob-havoni ayt» yoki «shu inglizcha xatni tarjima qil».", save = false)
         } else lines.forEach { addBubble(it.user, it.text, save = false) }
-        if (Agent.running) statusView = addBubble(false, "⏳ Ishlayapman…", save = false)
+        if (Agent.running) statusView = addThinking("Ishlayapman…")
         return scroll
+    }
+
+    private fun addThinking(text: String): TextView? {
+        val list = chatList ?: return null
+        val r = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(4), dp(10), 0, 0)
+        }
+        r.addView(View(this).apply { background = Ui.oval(T.accent) }, LinearLayout.LayoutParams(dp(7), dp(7)))
+        val tv = Ui.text(this, text, 13.5f, T.text2).apply { setPadding(dp(8), 0, 0, 0) }
+        r.addView(tv)
+        list.addView(r)
+        chatScroll?.post { chatScroll?.fullScroll(View.FOCUS_DOWN) }
+        return tv
     }
 
     private fun addBubble(user: Boolean, text: String, save: Boolean = true): TextView? {
         if (save) Store.addChat(this, user, text)
         val list = chatList ?: return null
-        val tv = TextView(this).apply {
-            this.text = text
-            textSize = fs(16f)
+        val tv = Ui.text(this, text, 15f, if (user) T.onUserBubble else T.text).apply {
             setTextIsSelectable(true)
-            setLineSpacing(0f, 1.12f)
             setPadding(dp(14), dp(10), dp(14), dp(10))
-            if (user) {
-                setTextColor(Color.WHITE)
-                background = round(Milliy.LAZURI, 18)
-            } else {
-                setTextColor(Milliy.SIYOH)
-                background = framed(Color.WHITE, 18, Milliy.OLTIN_LIGHT)
-                elevation = dp(1).toFloat()
-            }
+            background = if (user) Ui.shape(this@MainActivity, T.userBubble, 18) else Ui.shape(this@MainActivity, T.surface, 18, T.border)
         }
         list.addView(tv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
             gravity = if (user) Gravity.END else Gravity.START
             topMargin = dp(8)
-            if (user) marginStart = dp(48) else marginEnd = dp(48)
+            if (user) marginStart = dp(48) else marginEnd = dp(40)
         })
         chatScroll?.post { chatScroll?.fullScroll(View.FOCUS_DOWN) }
         return tv
@@ -575,89 +577,123 @@ class MainActivity : Activity() {
     // ======================== VAZIFALAR ========================
     private fun tasksView(): View {
         val (scroll, col) = page()
+        col.addView(Ui.text(this, "Vazifalar", 24f, T.text, 700).apply { setPadding(0, dp(6), 0, 0) })
         val all = Store.tasks(this)
+        if (all.isEmpty()) {
+            col.addView(Ui.text(this, "Hali vazifa yo'q. Hamroh'ga buyruq bering — shu yerda ko'rinadi.", 14f, T.text2).apply { setPadding(0, dp(6), 0, 0) })
+        }
         val groups = listOf(
             Store.ACTIVE to "Bajarilmoqda",
             Store.WAITING to "Sizni kutmoqda",
             Store.SCHEDULED to "Rejalashtirilgan",
             Store.DONE to "Bajarildi",
         )
-        if (all.isEmpty()) {
-            col.addView(heading("Vazifalar", "Hali vazifa yo'q. Hamroh'ga buyruq bering — shu yerda ko'rinadi."))
-        }
         groups.forEach { (status, label) ->
             var items = all.filter { it.status == status || (status == Store.DONE && it.status == Store.FAILED) }
             items = if (status == Store.SCHEDULED) items.sortedBy { it.nextAt } else items.sortedByDescending { it.created }
             if (items.isEmpty()) return@forEach
-            col.addView(heading("$label (${items.size})"))
-            items.take(if (status == Store.DONE) 20 else 50).forEach { t ->
-                val c = card(if (status == Store.WAITING) Milliy.ANOR else Milliy.OLTIN_LIGHT)
-                c.addView(LinearLayout(this).apply {
-                    orientation = LinearLayout.HORIZONTAL
-                    gravity = Gravity.CENTER_VERTICAL
-                    addView(chip(t.status, statusColor(t.status)))
-                    val time = if (t.nextAt > 0 && status == Store.SCHEDULED) Store.fmt(t.nextAt) + if (t.repeat == "daily") " · har kuni" else "" else Store.fmt(t.created)
-                    addView(txt("  $time", 12f, Milliy.SIYOH_SOFT))
-                })
-                c.addView(txt(t.title, 15f, bold = true).apply { setPadding(0, dp(6), 0, 0) })
-                if (t.result.isNotBlank()) c.addView(txt(t.result.take(300), 13f, Milliy.SIYOH_SOFT).apply { setPadding(0, dp(4), 0, 0) })
-                val buttons = ArrayList<View>()
-                if (status == Store.WAITING) buttons.add(smallButton("Bajar", true) { runSuggested(t) })
-                if (status == Store.DONE || status == Store.FAILED) buttons.add(smallButton("Qayta", false) { showTab("suhbat"); startTask(t.prompt, null) })
-                buttons.add(smallButton("O'chirish", false) {
-                    Scheduler.cancelTask(this, t.id)
-                    Store.removeTask(this, t.id)
-                    showTab("vazifalar")
-                })
-                c.addView(row(*buttons.toTypedArray()))
-                addCard(col, c)
-            }
+            sectionHead(col, label, items.size.toString())
+            items.take(if (status == Store.DONE) 20 else 50).forEach { t -> add(col, taskCard(t, status)) }
         }
         return scroll
+    }
+
+    private fun taskCard(t: Store.Task, status: String): View {
+        val icon = when (t.status) {
+            Store.DONE -> R.drawable.ph_check_circle
+            Store.FAILED -> R.drawable.ph_warning_circle
+            Store.SCHEDULED -> if (t.prompt.startsWith("ESLATMA:")) R.drawable.ph_bell else R.drawable.ph_clock
+            Store.WAITING -> R.drawable.ph_warning_circle
+            else -> R.drawable.ph_lightning
+        }
+        val sub = (if (t.nextAt > 0 && status == Store.SCHEDULED)
+            (if (t.repeat == "daily") "Har kuni · " else Store.fmt(t.nextAt, "dd.MM") + " · ") + Store.fmt(t.nextAt, "HH:mm")
+        else Store.fmt(t.created)) + (if (t.result.isNotBlank()) "\n" + t.result.take(160) else "")
+        val del = Ui.iconButton(this, R.drawable.ph_trash, "O'chirish", T.text2, size = 44) {
+            Scheduler.cancelTask(this, t.id)
+            Store.removeTask(this, t.id)
+            showTab("vazifalar")
+        }
+        val card = listCard(icon, t.title.removePrefix("Eslatma: "), sub, status != Store.DONE, del)
+        val tappable = status == Store.WAITING || status == Store.DONE
+        if (tappable) {
+            card.isClickable = true
+            card.isFocusable = true
+            card.background = Ui.ripple(Ui.shape(this, T.surface, 18, T.border), Ui.shape(this, Color.WHITE, 18))
+            card.contentDescription = t.title + if (status == Store.WAITING) ", bajarish" else ", qayta bajarish"
+            card.setOnClickListener {
+                if (status == Store.WAITING) runSuggested(t) else { showTab("suhbat"); startTask(t.prompt, null) }
+            }
+        }
+        return card
     }
 
     // ======================== XOTIRA ========================
     private fun memoryView(): View {
         val (scroll, col) = page()
-        col.addView(heading("Xotira", "Hamroh siz haqingizda eslab qolganlari. Keraksizini o'chirib tashlang."))
-        val add = card(Milliy.OLTIN)
-        val field = EditText(this).apply {
-            hint = "Masalan: Mening do'konim Chilonzorda"
-            textSize = 15f
-            background = framed(Milliy.QOGOZ, 12, Milliy.OLTIN_LIGHT)
-            setPadding(dp(12), dp(10), dp(12), dp(10))
+        col.addView(Ui.text(this, "Xotira", 24f, T.text, 700).apply { setPadding(0, dp(6), 0, 0) })
+        col.addView(Ui.text(this, "Hamroh siz haqingizda eslab qolganlari", 13.5f, T.text2).apply { setPadding(0, dp(2), 0, 0) })
+
+        val addRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = Ui.shape(this@MainActivity, T.surface, 16, T.border)
+            setPadding(dp(14), 0, dp(4), 0)
         }
-        add.addView(field)
-        add.addView(row(smallButton("Eslab qol", true) {
+        val field = EditText(this).apply {
+            hint = "Yangi narsa qo'shish…"
+            textSize = 15f
+            typeface = Ui.font(this@MainActivity)
+            setTextColor(T.text)
+            setHintTextColor(T.text2)
+            background = null
+            setPadding(0, dp(14), 0, dp(14))
+        }
+        addRow.addView(field, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        addRow.addView(Ui.iconButton(this, R.drawable.ph_plus, "Eslab qol", T.accent, size = 44) {
             val t = field.text.toString().trim()
             if (t.isNotEmpty()) { Store.addFact(this, t); showTab("xotira") }
-        }))
-        addCard(col, add)
+        })
+        add(col, addRow, 14)
+
         val facts = Store.facts(this).reversed()
-        if (facts.isEmpty()) col.addView(txt("Hali hech narsa yo'q. Suhbat davomida «buni eslab qol» desangiz, shu yerda paydo bo'ladi.", 14f, Milliy.SIYOH_SOFT).apply { setPadding(0, dp(12), 0, 0) })
+        if (facts.isEmpty()) {
+            col.addView(Ui.text(this, "Hali hech narsa yo'q. Suhbatda «buni eslab qol» desangiz, shu yerda paydo bo'ladi.", 13.5f, T.text2).apply { setPadding(0, dp(12), 0, 0) })
+        }
         facts.forEach { f ->
-            val c = card()
-            c.addView(LinearLayout(this).apply {
+            add(col, listCard(R.drawable.ph_bookmark_simple, f.text, null, true,
+                Ui.iconButton(this, R.drawable.ph_x, "O'chirish", T.text2, size = 44) {
+                    Store.removeFact(this, f.id); showTab("xotira")
+                }))
+        }
+
+        // Daftar
+        val sales = Store.sales(this, Store.startOfDay())
+        val open = Store.debts(this).filter { !it.closed }
+        if (Store.sales(this).isNotEmpty() || open.isNotEmpty()) {
+            sectionHead(col, "Daftar", "Bugun")
+            val c = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = Gravity.CENTER_VERTICAL
-                addView(View(this@MainActivity).apply { background = StarDrawable() }, LinearLayout.LayoutParams(dp(14), dp(14)))
-                addView(txt("  " + f.text, 15f), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-                addView(Button(this@MainActivity).apply {
-                    text = "✕"
-                    setTextColor(Milliy.ANOR)
-                    background = null
-                    contentDescription = "O'chirish"
-                    setOnClickListener { Store.removeFact(this@MainActivity, f.id); showTab("xotira") }
-                }, LinearLayout.LayoutParams(dp(44), dp(44)))
-            })
-            addCard(col, c)
+                background = Ui.shape(this@MainActivity, T.surface, 18, T.border)
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+            }
+            c.addView(stat("Savdo", Store.money(sales.sumOf { it.amount }), T.text), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            c.addView(stat("Menga qarz", Store.money(open.filter { it.dir == "menga" }.sumOf { it.amount }), T.accent), LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            add(col, c)
+            add(col, Ui.text(this, Store.ledgerText(this), 13f, T.text2).apply { setPadding(dp(4), dp(4), 0, 0) })
         }
         return scroll
     }
 
+    private fun stat(label: String, value: String, color: Int) = LinearLayout(this).apply {
+        orientation = LinearLayout.VERTICAL
+        addView(Ui.text(this@MainActivity, label, 12f, T.text2))
+        addView(Ui.text(this@MainActivity, value, 17f, color, 700))
+    }
+
     // ======================== Buyruq bajarish ========================
     private fun refreshWho() {
-        if (!Prefs.ready(this)) { who.text = "AI ulanmagan — ⚙ ni bosing"; return }
+        if (!Prefs.ready(this)) { who.text = "AI ulanmagan — sozlamalarni oching"; return }
         val p = Prefs.provider(this)
         if (p != "hamroh") { who.text = Prefs.NAMES[p]; return }
         who.text = "Hamroh Pro"
@@ -667,8 +703,8 @@ class MainActivity : Activity() {
                 runOnUiThread {
                     who.text = when {
                         !s.active -> "Obuna tugagan — kod kiriting"
-                        s.plan == "pro" -> "Hamroh Pro · ${s.daysLeft} kun qoldi"
-                        else -> "Bepul sinov · ${s.daysLeft} kun qoldi"
+                        s.plan == "pro" -> "Hamroh Pro · ${s.daysLeft} kun"
+                        else -> "Bepul sinov · ${s.daysLeft} kun"
                     }
                 }
             } catch (_: Exception) {}
@@ -698,18 +734,15 @@ class MainActivity : Activity() {
     private fun startTask(task: String, taskId: String?) {
         Voice.stop()
         addBubble(true, task)
-        statusView = addBubble(false, "O'ylayapman…", save = false)
-        send.text = "■"
-        send.background = round(Milliy.ANOR, 24)
+        statusView = addThinking("O'ylayapman…")
+        setSendState(true)
         Thread {
             val answer = Agent.run(applicationContext, task, taskId) { thought ->
-                runOnUiThread { statusView?.text = "⏳ $thought" }
+                runOnUiThread { statusView?.text = thought }
                 HamrohService.instance?.overlay?.show("Hamroh: $thought")
             }
             Store.addChat(applicationContext, false, answer)
             runOnUiThread {
-                send.text = "➤"
-                send.background = round(Milliy.FIRUZA, 24)
                 showTab("suhbat")
                 if (Prefs.speak(this)) Voice.say(answer)
             }

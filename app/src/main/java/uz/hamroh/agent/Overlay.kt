@@ -51,18 +51,18 @@ class Overlay(private val svc: AccessibilityService) {
                 val row = LinearLayout(svc).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    background = card(Milliy.LAZURI)
+                    background = card(T.primary)
                     setPadding(dp(16), dp(10), dp(10), dp(10))
                 }
                 val tv = TextView(svc).apply {
-                    setTextColor(Color.WHITE)
+                    setTextColor(T.onPrimary)
                     textSize = 15f
                     maxLines = 3
                 }
                 val stop = Button(svc).apply {
                     this.text = "To'xtat"
-                    setTextColor(Color.WHITE)
-                    background = card(Milliy.ANOR)
+                    setTextColor(T.onPrimary)
+                    background = card(T.danger)
                     setOnClickListener { onStop?.invoke() }
                 }
                 row.addView(tv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -100,18 +100,18 @@ class Overlay(private val svc: AccessibilityService) {
         main.post {
             val box = LinearLayout(svc).apply {
                 orientation = LinearLayout.VERTICAL
-                background = card(Milliy.QOGOZ).apply { setStroke(dp(2), Milliy.OLTIN) }
+                background = card(T.surface).apply { setStroke(dp(1), T.border) }
                 elevation = dp(8).toFloat()
                 setPadding(dp(20), dp(18), dp(20), dp(14))
             }
             val title = TextView(svc).apply {
                 text = "Hamroh so'rayapti"
-                setTextColor(Milliy.LAZURI)
+                setTextColor(T.accent)
                 textSize = 14f
             }
             val q = TextView(svc).apply {
                 text = question
-                setTextColor(Milliy.SIYOH)
+                setTextColor(T.text)
                 textSize = 17f
                 setPadding(0, dp(6), 0, dp(12))
             }
@@ -130,8 +130,8 @@ class Overlay(private val svc: AccessibilityService) {
             }
             buttons.addView(Button(svc).apply {
                 text = okText
-                setTextColor(Color.WHITE)
-                background = card(Milliy.LAZURI)
+                setTextColor(T.onPrimary)
+                background = card(T.primary)
                 setOnClickListener { finish(true) }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)).apply { marginStart = dp(10) })
             box.addView(title)
@@ -202,20 +202,20 @@ class Overlay(private val svc: AccessibilityService) {
             answer?.let { try { wm.removeView(it) } catch (_: Exception) {} }
             val box = LinearLayout(svc).apply {
                 orientation = LinearLayout.VERTICAL
-                background = card(Milliy.QOGOZ).apply { setStroke(dp(2), Milliy.OLTIN) }
+                background = card(T.surface).apply { setStroke(dp(1), T.border) }
                 elevation = dp(8).toFloat()
                 setPadding(dp(18), dp(14), dp(18), dp(10))
             }
             box.addView(TextView(svc).apply {
                 this.text = "Hamroh"
-                setTextColor(Milliy.LAZURI)
+                setTextColor(T.accent)
                 textSize = 14f
-                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                typeface = Ui.font(svc, 700)
             })
             val scroll = android.widget.ScrollView(svc)
             scroll.addView(TextView(svc).apply {
                 this.text = text
-                setTextColor(Milliy.SIYOH)
+                setTextColor(T.text)
                 textSize = if (Prefs.bigMode(svc)) 20f else 16f
                 setLineSpacing(0f, 1.15f)
                 setPadding(0, dp(6), 0, dp(8))
@@ -224,8 +224,8 @@ class Overlay(private val svc: AccessibilityService) {
             val wrap = LinearLayout(svc).apply { setPadding(dp(12), 0, dp(12), dp(24)) }
             box.addView(Button(svc).apply {
                 this.text = "Tushundim"
-                setTextColor(Color.WHITE)
-                background = card(Milliy.LAZURI)
+                setTextColor(T.onPrimary)
+                background = card(T.primary)
                 setOnClickListener {
                     Voice.stop()
                     try { wm.removeView(wrap) } catch (_: Exception) {}
