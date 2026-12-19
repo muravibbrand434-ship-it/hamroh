@@ -61,6 +61,19 @@ object Prefs {
         e.apply()
     }
 
+    // --- Duet imkoniyatlari ---
+    fun proactive(c: Context) = sp(c).getBoolean("proactive", true)
+    fun briefOn(c: Context) = sp(c).getBoolean("brief_on", true)
+    fun briefTime(c: Context) = sp(c).getString("brief_time", "08:00") ?: "08:00"
+    fun setDuet(c: Context, proactive: Boolean, briefOn: Boolean, briefTime: String) = sp(c).edit()
+        .putBoolean("proactive", proactive).putBoolean("brief_on", briefOn).putString("brief_time", briefTime).apply()
+    fun lastBrief(c: Context) = sp(c).getString("last_brief", "") ?: ""
+    fun lastBriefAt(c: Context) = sp(c).getLong("last_brief_at", 0)
+    fun setLastBrief(c: Context, text: String) = sp(c).edit().putString("last_brief", text)
+        .putLong("last_brief_at", System.currentTimeMillis()).apply()
+    fun lastCheck(c: Context) = sp(c).getLong("last_check", 0)
+    fun setLastCheck(c: Context, t: Long) = sp(c).edit().putLong("last_check", t).apply()
+
     /** AI ishlashga tayyormi (kalit yoki Pro token bor). */
     fun ready(c: Context): Boolean = key(c).isNotBlank() && (provider(c) != "hamroh" || serverUrl(c).isNotBlank())
 }

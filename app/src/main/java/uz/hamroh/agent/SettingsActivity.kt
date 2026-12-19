@@ -147,6 +147,39 @@ class SettingsActivity : Activity() {
         }
         col.addView(speak)
 
+        // --- Claude Duet uslubidagi imkoniyatlar ---
+        col.addView(label("Kun xulosasi va eslatmalar"))
+        val briefOn = CheckBox(this).apply {
+            text = "Har kuni ertalabki xulosa"
+            textSize = 16f
+            isChecked = Prefs.briefOn(this@SettingsActivity)
+        }
+        col.addView(briefOn)
+        val briefTime = field().apply {
+            setText(Prefs.briefTime(this@SettingsActivity))
+            hint = "08:00"
+            inputType = InputType.TYPE_CLASS_DATETIME or InputType.TYPE_DATETIME_VARIATION_TIME
+        }
+        col.addView(TextView(this).apply { text = "Xulosa vaqti (soat:daqiqa)"; textSize = 13f; setTextColor(Milliy.SIYOH_SOFT) })
+        col.addView(briefTime)
+        val proactive = CheckBox(this).apply {
+            text = "Muhim xabarlarni o'zim aytib turay (har 3 soatda tekshiraman)"
+            textSize = 16f
+            isChecked = Prefs.proactive(this@SettingsActivity)
+            setPadding(0, dp(8), 0, 0)
+        }
+        col.addView(proactive)
+        col.addView(Button(this).apply {
+            text = "Xabarlarni ko'rishga ruxsat"
+            isAllCaps = false
+            setOnClickListener { startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) }
+        }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(50)).apply { topMargin = dp(8) })
+        col.addView(TextView(this).apply {
+            text = "Xabarlar faqat shu telefonda saqlanadi. Xulosa tayyorlash uchun AI'ga yuboriladi."
+            textSize = 12f
+            setTextColor(Milliy.SIYOH_SOFT)
+        })
+
         val current = Prefs.provider(this)
         spinner.setSelection(Prefs.PROVIDERS.indexOf(current).coerceAtLeast(0))
         spinner.onItemSelectedListener = object : AdapterView.OnItemSelectedListener {
@@ -171,6 +204,9 @@ class SettingsActivity : Activity() {
             setOnClickListener {
                 val prov = Prefs.PROVIDERS[spinner.selectedItemPosition]
                 val ctx = this@SettingsActivity
+                val bt = briefTime.text.toString().trim().takeIf { Regex("""\d{1,2}:\d{2}""").matches(it) } ?: "08:00"
+                Prefs.setDuet(ctx, proactive.isChecked, briefOn.isChecked, bt)
+                try { Scheduler.ensureAll(ctx.applicationContext) } catch (_: Exception) {}
                 Prefs.save(ctx, prov, key.text.toString(), model.text.toString(), speak.isChecked)
                 if (prov == "hamroh") {
                     if (serverField.text.isNotBlank()) Prefs.setServerUrl(ctx, serverField.text.toString())
