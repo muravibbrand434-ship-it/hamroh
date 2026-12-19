@@ -203,4 +203,87 @@ object Store {
                 (reply?.let { "\n   → Hamroh: $it" } ?: "")
         }
     }
+
+    // ---------------- Savdo daftari ----------------
+    data class Sale(val amount: Long, val note: String, val time: Long)
+
+    fun addSale(c: Context, amount: Long, note: String) {
+        val arr = load(c, "sales")
+        arr.put(JSONObject().put("a", amount).put("n", note.take(120)).put("time", now()))
+        while (arr.length() > 3000) arr.remove(0)
+        save(c, "sales", arr)
+    }
+
+    fun sales(c: Context, since: Long = 0): List<Sale> =
+        list(load(c, "sales")).map { Sale(it.optLong("a"), it.optString("n"), it.optLong("time")) }.filter { it.time >= since }
+
+    fun startOfDay(daysAgo: Int = 0): Long = Calendar.getInstance().apply {
+        add(Calendar.DAY_OF_MONTH, -daysAgo)
+        set(Calendar.HOUR_OF_DAY, 0); set(Calendar.MINUTE, 0); set(Calendar.SECOND, 0); set(Calendar.MILLISECOND, 0)
+    }.timeInMillis
+
+    fun money(v: Long): String = String.format(Locale.US, "%,d", v).replace(',', ' ') + " so'm"
+
+    // ---------------- Qarz daftari ----------------
+    /** dir: "menga" — u menga qarzdor; "mendan" — men unga qarzdorman. */
+    data class Debt(val id: String, val who: String, val amount: Long, val dir: String, val due: String, val time: Long, val closed: Boolean)
+
+    fun debts(c: Context): List<Debt> = list(load(c, "debts")).map {
+        Debt(it.optString("id"), it.optString("who"), it.optLong("a"), it.optString("dir"), it.optString("due"),
+            it.optLong("time"), it.optBoolean("closed"))
+    }
+
+    fun addDebt(c: Context, who: String, amount: Long, dir: String, due: String) {
+        val arr = load(c, "debts")
+        arr.put(JSONObject().put("id", newId()).put("who", who.take(60)).put("a", amount)
+            .put("dir", if (dir.startsWith("men") && dir != "menga") "mendan" else dir.ifBlank { "menga" })
+            .put("due", due.take(20)).put("time", now()).put("closed", false))
+        save(c, "debts", arr)
+    }
+
+    fun closeDebt(c: Context, who: String): Int {
+        val arr = load(c, "debts")
+        var n = 0
+        for (o in list(arr)) {
+            if (!o.optBoolean("closed") && o.optString("who").equals(who.trim(), ignoreCase = true)) { o.put("closed", true); n++ }
+        }
+        save(c, "debts", arr)
+        return n
+    }
+
+    fun ledgerText(c: Context): String {
+        val today = sales(c, startOfDay()).sumOf { it.amount }
+        val todayN = sales(c, startOfDay()).size
+        val week = sales(c, startOfDay(6)).sumOf { it.amount }
+        val open = debts(c).filter { !it.closed }
+        val owedToMe = open.filter { it.dir == "menga" }
+        val iOwe = open.filter { it.dir == "mendan" }
+        return buildString {
+            append("Bugungi savdo: ${money(today)} ($todayN ta)\n")
+            append("Oxirgi 7 kun: ${money(week)}\n")
+            append("Menga qarzdorlar: ${money(owedToMe.sumOf { it.amount })}")
+            owedToMe.take(10).forEach { append("\n  • ${it.who} — ${money(it.amount)}${if (it.due.isNotBlank()) " (muddat: ${it.due})" else ""}") }
+            append("\nMening qarzlarim: ${money(iOwe.sumOf { it.amount })}")
+            iOwe.take(10).forEach { append("\n  • ${it.who} — ${money(it.amount)}${if (it.due.isNotBlank()) " (muddat: ${it.due})" else ""}") }
+        }
+    }
+
+    // ---------------- O'rganilgan ko'nikmalar ----------------
+    fun addSkill(c: Context, task: String, steps: List<String>) {
+        val arr = load(c, "skills")
+        arr.put(JSONObject().put("task", task.take(200)).put("steps", steps.takeLast(12).joinToString("\n").take(1500)).put("time", now()))
+        while (arr.length() > 40) arr.remove(0)
+        save(c, "skills", arr)
+    }
+
+    /** Hozirgi vazifaga o'xshash avvalgi muvaffaqiyatli ishlar. */
+    fun similarSkills(c: Context, task: String): String {
+        val words = task.lowercase().split(Regex("[^\\p{L}\\p{N}]+")).filter { it.length >= 4 }.toSet()
+        if (words.isEmpty()) return ""
+        val scored = list(load(c, "skills")).map { o ->
+            val w = o.optString("task").lowercase().split(Regex("[^\\p{L}\\p{N}]+")).toSet()
+            (w intersect words).size to o
+        }.filter { it.first >= 2 }.sortedByDescending { it.first }.take(2)
+        return scored.joinToString("\n\n") { (_, o) -> "Vazifa: ${o.optString("task")}\nQadamlar:\n${o.optString("steps")}" }
+    }
 }

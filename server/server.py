@@ -35,7 +35,9 @@ CFG_FILE = os.path.join(DATA, "server_config.json")
 
 PUBLIC_PORT = int(os.environ.get("HAMROH_PORT", "8787"))
 ADMIN_PORT = int(os.environ.get("HAMROH_ADMIN_PORT", "8788"))
-MAX_BODY = 3_000_000  # ~3 MB (ekran rasmi bilan)
+MAX_BODY = 8_000_000  # ~8 MB (ekran rasmi yoki ovozli xabar bilan)
+REF_BONUS_DAYS = 7
+KINDS = {"shaxsiy": 1, "oila": 5, "biznes": 10}  # kod nechta qurilmada ishlaydi
 
 DEFAULT_CFG = {
     "provider": "claude",
@@ -79,7 +81,23 @@ def init_db():
             last_seen INTEGER);
         CREATE TABLE IF NOT EXISTS codes(
             code TEXT PRIMARY KEY, days INTEGER, created INTEGER, used_by TEXT, used_at INTEGER, note TEXT);
+        CREATE TABLE IF NOT EXISTS code_uses(code TEXT, token TEXT, used_at INTEGER, PRIMARY KEY(code, token));
+        CREATE TABLE IF NOT EXISTS pairs(code TEXT PRIMARY KEY, token TEXT, created INTEGER);
+        CREATE TABLE IF NOT EXISTS relay(
+            id INTEGER PRIMARY KEY AUTOINCREMENT, src TEXT, dst TEXT, text TEXT, status TEXT,
+            result TEXT, created INTEGER, updated INTEGER);
         """)
+        def add_col(table, col, decl):
+            cols = [r[1] for r in con.execute(f"PRAGMA table_info({table})")]
+            if col not in cols:
+                con.execute(f"ALTER TABLE {table} ADD COLUMN {col} {decl}")
+        add_col("users", "ref_code", "TEXT")
+        add_col("users", "referred_by", "TEXT")
+        add_col("users", "paired_with", "TEXT")
+        add_col("users", "kind", "TEXT DEFAULT 'shaxsiy'")
+        add_col("codes", "max_uses", "INTEGER DEFAULT 1")
+        add_col("codes", "uses", "INTEGER DEFAULT 0")
+        add_col("codes", "kind", "TEXT DEFAULT 'shaxsiy'")
 
 
 def today():
@@ -96,14 +114,33 @@ def user_info(row):
         "days_left": max(0, (row["expires"] - now + 86399) // 86400),
         "price_text": cfg()["price_text"],
         "contact": cfg()["contact"],
+        "ref_code": row["ref_code"] if "ref_code" in row.keys() else "",
+        "kind": (row["kind"] if "kind" in row.keys() else None) or "shaxsiy",
+        "paired": bool(row["paired_with"]) if "paired_with" in row.keys() else False,
     }
 
 
-def new_code(days, note=""):
+def make_ref(con):
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    while True:
+        code = "".join(secrets.choice(alphabet) for _ in range(6))
+        if not con.execute("SELECT 1 FROM users WHERE ref_code=?", (code,)).fetchone():
+            return code
+
+
+def extend(con, token, days):
+    row = con.execute("SELECT expires FROM users WHERE token=?", (token,)).fetchone()
+    if row:
+        con.execute("UPDATE users SET expires=? WHERE token=?", (max(int(time.time()), row["expires"]) + days * 86400, token))
+
+
+def new_code(days, note="", kind="shaxsiy"):
     alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
     code = "HAMROH-" + "-".join("".join(secrets.choice(alphabet) for _ in range(4)) for _ in range(2))
+    kind = kind if kind in KINDS else "shaxsiy"
     with db() as con:
-        con.execute("INSERT INTO codes(code, days, created, note) VALUES(?,?,?,?)", (code, days, int(time.time()), note))
+        con.execute("INSERT INTO codes(code, days, created, note, max_uses, uses, kind) VALUES(?,?,?,?,?,0,?)",
+                    (code, days, int(time.time()), note, KINDS[kind], kind))
     return code
 
 
@@ -159,11 +196,19 @@ class PublicHandler(BaseHTTPRequestHandler):
             token = secrets.token_urlsafe(24)
             now = int(time.time())
             exp = now + int(cfg()["trial_days"]) * 86400
-            with db() as con:
-                con.execute("INSERT INTO users(token,name,platform,created,expires,plan,used_day,last_seen)"
-                            " VALUES(?,?,?,?,?,?,?,?)", (token, name, platform, now, exp, "sinov", today(), now))
+            ref = str(data.get("ref", "")).strip().upper()[:12]
+            bonus = False
+            with lock, db() as con:
+                referrer = con.execute("SELECT token FROM users WHERE ref_code=?", (ref,)).fetchone() if ref else None
+                con.execute("INSERT INTO users(token,name,platform,created,expires,plan,used_day,last_seen,ref_code,referred_by)"
+                            " VALUES(?,?,?,?,?,?,?,?,?,?)", (token, name, platform, now, exp, "sinov", today(), now,
+                                                             make_ref(con), referrer["token"] if referrer else None))
+                if referrer:
+                    extend(con, token, REF_BONUS_DAYS)
+                    extend(con, referrer["token"], REF_BONUS_DAYS)
+                    bonus = True
                 row = con.execute("SELECT * FROM users WHERE token=?", (token,)).fetchone()
-            return self._send(200, {"token": token, **user_info(row)})
+            return self._send(200, {"token": token, "ref_bonus": bonus, **user_info(row)})
 
         row = self._user(data.get("token"))
         if not row:
@@ -175,14 +220,67 @@ class PublicHandler(BaseHTTPRequestHandler):
                 c = con.execute("SELECT * FROM codes WHERE code=?", (code,)).fetchone()
                 if not c:
                     return self._send(404, {"error": "Kod topilmadi. Tekshirib qayta kiriting."})
-                if c["used_by"]:
+                if con.execute("SELECT 1 FROM code_uses WHERE code=? AND token=?", (code, row["token"])).fetchone():
+                    return self._send(409, {"error": "Bu kodni allaqachon ishlatgansiz."})
+                max_uses = c["max_uses"] or 1
+                if (c["uses"] or 0) >= max_uses:
                     return self._send(409, {"error": "Bu kod allaqachon ishlatilgan."})
                 start = max(int(time.time()), row["expires"])
                 exp = start + c["days"] * 86400
-                con.execute("UPDATE users SET expires=?, plan='pro' WHERE token=?", (exp, row["token"]))
-                con.execute("UPDATE codes SET used_by=?, used_at=? WHERE code=?", (row["token"], int(time.time()), code))
+                con.execute("UPDATE users SET expires=?, plan='pro', kind=? WHERE token=?",
+                            (exp, c["kind"] or "shaxsiy", row["token"]))
+                con.execute("INSERT INTO code_uses(code, token, used_at) VALUES(?,?,?)", (code, row["token"], int(time.time())))
+                con.execute("UPDATE codes SET uses=COALESCE(uses,0)+1, used_by=COALESCE(used_by, ?), used_at=? WHERE code=?",
+                            (row["token"], int(time.time()), code))
                 row = con.execute("SELECT * FROM users WHERE token=?", (row["token"],)).fetchone()
             return self._send(200, user_info(row))
+
+        # --- Telefon ↔ kompyuter ---
+        if path == "/v1/pair/create":
+            code = "".join(secrets.choice("0123456789") for _ in range(6))
+            with lock, db() as con:
+                con.execute("DELETE FROM pairs WHERE token=? OR created<?", (row["token"], int(time.time()) - 900))
+                con.execute("INSERT OR REPLACE INTO pairs(code, token, created) VALUES(?,?,?)", (code, row["token"], int(time.time())))
+            return self._send(200, {"code": code, "minutes": 15})
+        if path == "/v1/pair/join":
+            code = str(data.get("code", "")).strip()
+            with lock, db() as con:
+                p = con.execute("SELECT * FROM pairs WHERE code=? AND created>?", (code, int(time.time()) - 900)).fetchone()
+                if not p or p["token"] == row["token"]:
+                    return self._send(404, {"error": "Kod topilmadi yoki eskirgan. Kompyuterda yangi kod oling."})
+                con.execute("UPDATE users SET paired_with=? WHERE token=?", (p["token"], row["token"]))
+                con.execute("UPDATE users SET paired_with=? WHERE token=?", (row["token"], p["token"]))
+                con.execute("DELETE FROM pairs WHERE code=?", (code,))
+            return self._send(200, {"ok": True})
+        if path == "/v1/relay/send":
+            if not row["paired_with"]:
+                return self._send(409, {"error": "Kompyuter ulanmagan. Sozlamalarda kompyuterni ulang."})
+            text = str(data.get("text", "")).strip()[:2000]
+            if not text:
+                return self._send(400, {"error": "Buyruq bo'sh"})
+            with db() as con:
+                cur = con.execute("INSERT INTO relay(src,dst,text,status,result,created,updated) VALUES(?,?,?,?,?,?,?)",
+                                  (row["token"], row["paired_with"], text, "new", "", int(time.time()), int(time.time())))
+            return self._send(200, {"id": cur.lastrowid})
+        if path == "/v1/relay/poll":
+            with lock, db() as con:
+                r = con.execute("SELECT * FROM relay WHERE dst=? AND status='new' ORDER BY id LIMIT 1", (row["token"],)).fetchone()
+                if not r:
+                    return self._send(200, {"command": None})
+                con.execute("UPDATE relay SET status='taken', updated=? WHERE id=?", (int(time.time()), r["id"]))
+            return self._send(200, {"command": {"id": r["id"], "text": r["text"]}})
+        if path == "/v1/relay/result":
+            with db() as con:
+                con.execute("UPDATE relay SET status='done', result=?, updated=? WHERE id=? AND dst=?",
+                            (str(data.get("result", ""))[:4000], int(time.time()), int(data.get("id", 0)), row["token"]))
+            return self._send(200, {"ok": True})
+        if path == "/v1/relay/status":
+            with db() as con:
+                r = con.execute("SELECT status, result FROM relay WHERE id=? AND src=?",
+                                (int(data.get("id", 0)), row["token"])).fetchone()
+            if not r:
+                return self._send(404, {"error": "Topilmadi"})
+            return self._send(200, {"status": r["status"], "result": r["result"]})
 
         if path == "/v1/chat":
             c = cfg()
@@ -192,10 +290,11 @@ class PublicHandler(BaseHTTPRequestHandler):
                                                  f"Kod olish uchun: {c['contact']}"})
             if not c["key"]:
                 return self._send(503, {"error": "Server hali sozlanmagan (AI kaliti yo'q)."})
+            limit = int(c["daily_limit"]) * (3 if (row["kind"] or "") == "biznes" else 1)
             with lock, db() as con:
                 r = con.execute("SELECT used_day, used_count FROM users WHERE token=?", (row["token"],)).fetchone()
                 count = r["used_count"] if r["used_day"] == today() else 0
-                if count >= int(c["daily_limit"]):
+                if count >= limit:
                     return self._send(429, {"error": "Bugungi limit tugadi. Ertaga yana davom etamiz."})
                 con.execute("UPDATE users SET used_day=?, used_count=?, total=total+1, last_seen=? WHERE token=?",
                             (today(), count + 1, now, row["token"]))
@@ -205,8 +304,9 @@ class PublicHandler(BaseHTTPRequestHandler):
             msgs = [{"role": "assistant" if m.get("role") == "assistant" else "user",
                      "text": str(m.get("text", ""))[:20000]} for m in msgs[-14:]]
             try:
+                audio = data.get("audio") if isinstance(data.get("audio"), dict) else None
                 text = llm.complete(c["provider"], c["key"], c["model"] or llm.DEFAULT_MODELS[c["provider"]],
-                                    str(data.get("system", ""))[:12000], msgs, data.get("image") or None)
+                                    str(data.get("system", ""))[:12000], msgs, data.get("image") or None, audio)
                 return self._send(200, {"text": text})
             except llm.LlmError as e:
                 return self._send(502, {"error": str(e)})
@@ -286,8 +386,8 @@ class AdminHandler(BaseHTTPRequestHandler):
             f"<td>{u['used_count'] if u['used_day'] == today() else 0}</td><td>{u['total']}</td>"
             f"<td>{fmt_time(u['last_seen'])}</td></tr>" for u in users) or "<tr><td colspan=7>Hali foydalanuvchi yo'q</td></tr>"
         crows = "".join(
-            f"<tr><td><span class=code>{esc(k['code'])}</span></td><td>{k['days']} kun</td><td>{esc(k['note'])}</td>"
-            f"<td>{'ishlatilgan ' + fmt_time(k['used_at']) if k['used_by'] else '<b class=ok>bo‘sh</b>'}</td></tr>"
+            f"<tr><td><span class=code>{esc(k['code'])}</span></td><td>{k['days']} kun · {esc(k['kind'] or 'shaxsiy')}</td>"
+            f"<td>{esc(k['note'])}</td><td>{k['uses'] or 0}/{k['max_uses'] or 1} ishlatilgan</td></tr>"
             for k in codes) or "<tr><td colspan=4>Hali kod yo'q</td></tr>"
         body = f"""
 <section><h2>Holat</h2><div class=grid>
@@ -299,6 +399,7 @@ class AdminHandler(BaseHTTPRequestHandler):
 <section><h2>Faollashtirish kodi yaratish</h2>
 <form class=row method=post action=/code>
 <label>Necha kun<select name=days><option>30</option><option>7</option><option>90</option><option>365</option></select></label>
+<label>Tarif<select name=kind><option value=shaxsiy>Shaxsiy (1 qurilma)</option><option value=oila>Oilaviy (5 qurilma)</option><option value=biznes>Biznes (10 qurilma, 3× limit)</option></select></label>
 <label>Izoh (mijoz ismi)<input name=note placeholder="Masalan: Akmal, Click orqali"></label>
 <label>Nechta<input name=count type=number value=1 min=1 max=50 style="width:80px"></label>
 <button>Kod yaratish</button></form>
@@ -327,7 +428,7 @@ class AdminHandler(BaseHTTPRequestHandler):
         if self.path == "/code":
             days = max(1, min(3650, int(form.get("days", "30") or 30)))
             count = max(1, min(50, int(form.get("count", "1") or 1)))
-            made = [new_code(days, form.get("note", "")[:80]) for _ in range(count)]
+            made = [new_code(days, form.get("note", "")[:80], form.get("kind", "shaxsiy")) for _ in range(count)]
             return self._redirect(f"Yangi kod: {', '.join(made)}")
         if self.path == "/settings":
             c = cfg()

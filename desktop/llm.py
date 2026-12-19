@@ -51,8 +51,11 @@ def _post(url, headers, body):
         raise LlmError(f"Internetga ulanib bo'lmadi: {e.reason}")
 
 
-def complete(provider, key, model, system, msgs, image_b64=None):
-    """msgs: [{"role": "user"|"assistant", "text": "..."}]. Rasm oxirgi xabarga qo'shiladi."""
+def complete(provider, key, model, system, msgs, image_b64=None, audio=None):
+    """msgs: [{"role": "user"|"assistant", "text": "..."}]. Rasm oxirgi xabarga qo'shiladi.
+    audio: {"data": base64, "mime": "audio/ogg"} — faqat Gemini tushunadi."""
+    if audio and provider != "gemini":
+        raise LlmError("Ovozli xabarni tushunish uchun Gemini kerak (Sozlamalarda Gemini'ni tanlang).")
     if provider == "claude":
         arr = []
         for i, m in enumerate(msgs):
@@ -72,13 +75,15 @@ def complete(provider, key, model, system, msgs, image_b64=None):
             parts = [{"text": m["text"]}]
             if i == len(msgs) - 1 and image_b64:
                 parts.append({"inline_data": {"mime_type": "image/jpeg", "data": image_b64}})
+            if i == len(msgs) - 1 and audio:
+                parts.append({"inline_data": {"mime_type": audio.get("mime", "audio/ogg"), "data": audio["data"]}})
             contents.append({"role": "model" if m["role"] == "assistant" else "user", "parts": parts})
         url = ("https://generativelanguage.googleapis.com/v1beta/models/"
                + urllib.parse.quote(model) + ":generateContent")
         r = _post(url, {"x-goog-api-key": key}, {
             "systemInstruction": {"parts": [{"text": system}]},
             "contents": contents,
-            "generationConfig": {"responseMimeType": "application/json"},
+            **({} if audio else {"generationConfig": {"responseMimeType": "application/json"}}),
         })
         parts = r["candidates"][0]["content"]["parts"]
         return "".join(p.get("text", "") for p in parts)

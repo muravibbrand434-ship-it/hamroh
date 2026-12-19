@@ -31,6 +31,7 @@ class NotesListener : NotificationListenerService() {
                 packageManager.getApplicationLabel(packageManager.getApplicationInfo(sbn.packageName, 0)).toString()
             } catch (_: Exception) { sbn.packageName }
             Store.addNote(applicationContext, app, sbn.packageName, title, text)
+            FraudGuard.check(applicationContext, app, title, text)
         } catch (_: Exception) {
         }
     }

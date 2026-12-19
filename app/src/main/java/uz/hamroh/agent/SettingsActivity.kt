@@ -93,6 +93,28 @@ class SettingsActivity : Activity() {
             textSize = 14f
         }
         proBox.addView(serverField)
+        val refText = TextView(this).apply { textSize = 14f; setTextColor(Milliy.SIYOH); setPadding(0, dp(12), 0, 0) }
+        proBox.addView(refText)
+        val shareRef = Button(this).apply { text = "Do'stga yuborish"; isAllCaps = false; visibility = View.GONE }
+        proBox.addView(shareRef, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)))
+        proBox.addView(label("Kompyuterni ulash"))
+        proBox.addView(TextView(this).apply {
+            text = "Kompyuterdagi Hamroh → Sozlamalar → «Telefonni ulash» bosilganda chiqqan 6 raqamli kodni kiriting. Keyin telefondan «kompyuterda …» deb buyruq bera olasiz."
+            textSize = 12f; setTextColor(Milliy.SIYOH_SOFT)
+        })
+        val pairField = field().apply { hint = "123456"; inputType = InputType.TYPE_CLASS_NUMBER }
+        proBox.addView(pairField)
+        val pairBtn = Button(this).apply { text = "Ulash"; isAllCaps = false }
+        proBox.addView(pairBtn, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(46)))
+        pairBtn.setOnClickListener {
+            val code = pairField.text.toString().trim()
+            if (code.length != 6) { pairField.error = "6 raqam"; return@setOnClickListener }
+            proStatus.text = "Ulanmoqda…"
+            Thread {
+                val msg = try { HamrohCloud.pairJoin(this, code); "✓ Kompyuter ulandi" } catch (e: Exception) { "⚠ ${e.message}" }
+                runOnUiThread { proStatus.text = msg }
+            }.start()
+        }
         col.addView(proBox)
 
         fun loadPro() {
@@ -105,10 +127,22 @@ class SettingsActivity : Activity() {
                             !st.active -> "Obuna tugagan. ${st.priceText}. Kod olish: ${st.contact}"
                             st.plan == "pro" -> "Hamroh Pro faol · ${st.daysLeft} kun qoldi"
                             else -> "Bepul sinov · ${st.daysLeft} kun qoldi. ${st.priceText}. Kod: ${st.contact}"
-                        }
+                        } + (if (st.paired) "\nKompyuter ulangan ✓" else "")
                     }
                 } catch (e: Exception) { "⚠ ${e.message}" }
-                runOnUiThread { proStatus.text = msg }
+                val ref = try { if (Prefs.token(this).isNotBlank()) HamrohCloud.me(this).refCode else "" } catch (_: Exception) { "" }
+                runOnUiThread {
+                    proStatus.text = msg
+                    if (ref.isNotBlank()) {
+                        refText.text = "Sizning taklif kodingiz: $ref\nDo'stingiz shu kodni kiritsa — ikkalangizga +7 kun bepul."
+                        shareRef.visibility = View.VISIBLE
+                        shareRef.setOnClickListener {
+                            startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT,
+                                "Hamroh — telefoningizni o'zi boshqaradigan o'zbekcha AI yordamchi. Taklif kodim: $ref (ikkalamizga +7 kun bepul).\n" +
+                                    "https://github.com/muravibbrand434-ship-it/hamroh/releases/latest/download/Hamroh.apk"), "Yuborish"))
+                        }
+                    }
+                }
             }.start()
         }
         activate.setOnClickListener {
@@ -146,6 +180,32 @@ class SettingsActivity : Activity() {
             setPadding(0, dp(16), 0, 0)
         }
         col.addView(speak)
+
+        col.addView(label("Ovoz tarifi"))
+        val goodVoice = CheckBox(this).apply {
+            text = "Yaxshi ovoz (Gemini) — ovozli xabarlarni aniqroq yozadi"
+            textSize = 15f
+            isChecked = Prefs.voiceMode(this@SettingsActivity) == "gemini"
+        }
+        col.addView(TextView(this).apply {
+            text = "Odatiy: bepul ovoz — telefonning o'z ovoz xizmati (Android 13+)."
+            textSize = 12f; setTextColor(Milliy.SIYOH_SOFT)
+        })
+        col.addView(goodVoice)
+        val voiceKey = field().apply {
+            hint = "Gemini kaliti (aistudio.google.com)"
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_PASSWORD
+            setText(Prefs.geminiVoiceKey(this@SettingsActivity))
+        }
+        col.addView(voiceKey)
+
+        val bigMode = CheckBox(this).apply {
+            text = "Katta harflar va oddiy ko'rinish (keksalar uchun)"
+            textSize = 15f
+            isChecked = Prefs.bigMode(this@SettingsActivity)
+            setPadding(0, dp(12), 0, 0)
+        }
+        col.addView(bigMode)
 
         // --- Claude Duet uslubidagi imkoniyatlar ---
         col.addView(label("Kun xulosasi va eslatmalar"))
@@ -206,6 +266,8 @@ class SettingsActivity : Activity() {
                 val ctx = this@SettingsActivity
                 val bt = briefTime.text.toString().trim().takeIf { Regex("""\d{1,2}:\d{2}""").matches(it) } ?: "08:00"
                 Prefs.setDuet(ctx, proactive.isChecked, briefOn.isChecked, bt)
+                Prefs.setVoice(ctx, if (goodVoice.isChecked && voiceKey.text.isNotBlank()) "gemini" else "free", voiceKey.text.toString())
+                Prefs.setBigMode(ctx, bigMode.isChecked)
                 try { Scheduler.ensureAll(ctx.applicationContext) } catch (_: Exception) {}
                 Prefs.save(ctx, prov, key.text.toString(), model.text.toString(), speak.isChecked)
                 if (prov == "hamroh") {

@@ -54,6 +54,8 @@ class MainActivity : Activity() {
     private var statusView: TextView? = null
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
+    private val big get() = Prefs.bigMode(this)
+    private fun fs(size: Float) = if (big) size * 1.3f else size
     private fun round(color: Int, r: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(r).toFloat() }
     private fun framed(color: Int, r: Int, stroke: Int) = GradientDrawable().apply {
         setColor(color); cornerRadius = dp(r).toFloat(); setStroke(dp(1), stroke)
@@ -126,11 +128,39 @@ class MainActivity : Activity() {
         when (i.action) {
             Intent.ACTION_ASSIST -> if (!Agent.running) startVoice()
             Intent.ACTION_SEND -> {
+                if (i.type?.startsWith("audio/") == true || (i.getStringExtra(Intent.EXTRA_TEXT) == null && streamUri(i) != null)) {
+                    val uri = streamUri(i) ?: return
+                    transcribe(uri, i.type ?: "audio/ogg")
+                    return
+                }
                 val t = i.getStringExtra(Intent.EXTRA_TEXT) ?: return
                 tab = "suhbat"
                 input.setText("Shu matn bilan yordam ber (tarjima qil yoki javob yoz):\n\n$t")
                 input.setSelection(input.text.length)
             }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun streamUri(i: Intent): android.net.Uri? {
+        return if (Build.VERSION.SDK_INT >= 33) {
+            i.getParcelableExtra(Intent.EXTRA_STREAM, android.net.Uri::class.java)
+        } else {
+            i.getParcelableExtra<android.net.Uri>(Intent.EXTRA_STREAM)
+        }
+    }
+
+    private fun transcribe(uri: android.net.Uri, mime: String) {
+        tab = "suhbat"
+        input.post {
+            showTab("suhbat")
+            addBubble(true, "🎙 Ovozli xabar")
+            statusView = addBubble(false, "Tinglayapman…", save = false)
+            Thread {
+                val res = try { Transcriber.handle(applicationContext, uri, mime) } catch (e: Exception) { "⚠ ${e.message}" }
+                Store.addChat(applicationContext, false, res)
+                runOnUiThread { showTab("suhbat"); if (Prefs.speak(this)) Voice.say(res.substringAfter("📝 Qisqacha:\n")) }
+            }.start()
         }
     }
 
@@ -179,8 +209,8 @@ class MainActivity : Activity() {
             setPadding(dp(8), dp(8), dp(8), dp(8))
         }
         input = EditText(this).apply {
-            hint = "Hamroh'ga yozing yoki 🎤 bosing"
-            textSize = 16f
+            hint = "Hamroh'ga yozing…"
+            textSize = fs(16f)
             maxLines = 5
             background = framed(Milliy.QOGOZ, 22, Milliy.OLTIN_LIGHT)
             setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -221,7 +251,8 @@ class MainActivity : Activity() {
     private fun renderTabBar() {
         tabBar.removeAllViews()
         val waiting = Store.tasks(this).count { it.status == Store.WAITING }
-        tabs.forEach { (key, label) ->
+        val shown = if (big) tabs.filter { it.first == "bugun" || it.first == "suhbat" } else tabs
+        shown.forEach { (key, label) ->
             val active = key == tab
             val item = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -298,7 +329,7 @@ class MainActivity : Activity() {
 
     private fun txt(t: String, size: Float = 15f, color: Int = Milliy.SIYOH, bold: Boolean = false) = TextView(this).apply {
         text = t
-        textSize = size
+        textSize = fs(size)
         setTextColor(color)
         setLineSpacing(0f, 1.15f)
         if (bold) typeface = Typeface.DEFAULT_BOLD
@@ -390,6 +421,55 @@ class MainActivity : Activity() {
         }))
         addCard(col, brief)
 
+        // Tezkor ishlar
+        col.addView(heading("Tezkor ishlar"))
+        val quick = listOf(
+            "💡 Kommunal qarzlar" to "Click yoki Payme ilovasini ochib, kommunal to'lovlar (gaz, svet, suv) bo'yicha qarzlarimni ko'rsat. To'lov qilma, faqat ko'rsat.",
+            "🏛 my.gov.uz" to "my.gov.uz da kerakli xizmatni qanday olishni qadamma-qadam tushuntir: ",
+            "✉ Xatga javob" to "Shu xatni o'zbekchaga tarjima qil va javob loyihasini xat tilida yoz:\n",
+            "🛍 Mijozlarga javob" to "Telegramdagi javobsiz mijoz xabarlarini top va har biriga javob loyihasini tayyorla. Yuborishdan oldin so'ra.",
+            "📒 Savdo yozish" to "Savdo daftariga yoz: ",
+            "💸 Qarz yozish" to "Qarz daftariga yoz: ",
+            "💊 Dori eslatmasi" to "Har kuni soat 08:00 da dori ichishni eslat",
+            "🛡 Xabarni tekshir" to "Shu xabar firibgarlik emasmi? Tekshir:\n",
+            "🎙 Ovozli xabar" to "",
+            "🖥 Kompyuterga" to "Kompyuterda: ",
+        ).let { if (big) it.filter { q -> q.first.contains("Dori") || q.first.contains("Xabarni") || q.first.contains("Ovozli") } else it }
+        var line: LinearLayout? = null
+        quick.forEachIndexed { i, (label, prompt) ->
+            if (i % 2 == 0) {
+                line = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+                col.addView(line, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = dp(8) })
+            }
+            line?.addView(Button(this).apply {
+                text = label
+                textSize = fs(13f)
+                isAllCaps = false
+                gravity = Gravity.START or Gravity.CENTER_VERTICAL
+                setTextColor(Milliy.SIYOH)
+                setPadding(dp(12), 0, dp(8), 0)
+                background = framed(Color.WHITE, 14, Milliy.OLTIN_LIGHT)
+                setOnClickListener {
+                    if (prompt.isEmpty()) {
+                        addTip("Telegramda ovozli xabarni bosib turing → «Ulashish» → «Hamroh». Men uni yozuvga aylantirib, qisqa mazmunini aytaman.")
+                    } else {
+                        showTab("suhbat")
+                        input.setText(prompt)
+                        input.setSelection(input.text.length)
+                        input.requestFocus()
+                    }
+                }
+            }, LinearLayout.LayoutParams(0, dp(if (big) 64 else 52), 1f).apply { if (i % 2 == 1) marginStart = dp(8) })
+        }
+
+        // Daftar
+        if (!big && (Store.sales(this).isNotEmpty() || Store.debts(this).any { !it.closed })) {
+            col.addView(heading("📒 Daftar"))
+            val d = card()
+            d.addView(txt(Store.ledgerText(this), 14f))
+            addCard(col, d)
+        }
+
         // Sizni kutmoqda
         val waiting = Store.tasks(this).filter { it.status == Store.WAITING }.takeLast(10).reversed()
         col.addView(heading("Sizni kutmoqda", if (waiting.isEmpty()) "Hozircha hech narsa yo'q — hammasi joyida ✓" else null))
@@ -418,6 +498,10 @@ class MainActivity : Activity() {
             addCard(col, c)
         }
         return scroll
+    }
+
+    private fun addTip(text: String) {
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
     }
 
     private fun notesAllowed(): Boolean {
@@ -459,7 +543,7 @@ class MainActivity : Activity() {
         val list = chatList ?: return null
         val tv = TextView(this).apply {
             this.text = text
-            textSize = 16f
+            textSize = fs(16f)
             setTextIsSelectable(true)
             setLineSpacing(0f, 1.12f)
             setPadding(dp(14), dp(10), dp(14), dp(10))
@@ -587,6 +671,14 @@ class MainActivity : Activity() {
     private fun submit() {
         val task = input.text.toString().trim()
         if (task.isEmpty() || Agent.running) return
+        if (!Offline.online(this)) {
+            input.setText("")
+            if (tab != "suhbat") showTab("suhbat")
+            addBubble(true, task)
+            addBubble(false, Offline.handle(this, task)
+                ?: "Internet yo'q. Hozir faqat oddiy buyruqlar ishlaydi: «7:30 ga budilnik qo'y», «20:00 da dori ichishni eslat».")
+            return
+        }
         if (!Prefs.ready(this)) {
             startActivity(Intent(this, SettingsActivity::class.java))
             return

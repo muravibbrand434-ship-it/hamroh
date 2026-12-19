@@ -218,11 +218,17 @@ class OnboardingActivity : Activity() {
         pro.addView(text("★  Hamroh Pro", 20f, Milliy.LAZURI, bold = true))
         pro.addView(text("Hech qanday kalit kerak emas. Hammasi tayyor.\n3 kun bepul sinab ko'ring.", 15f).apply { setPadding(0, dp(6), 0, dp(12)) })
         val status = text("", 14f, Milliy.SIYOH_SOFT)
+        val ref = field("Taklif kodi (ixtiyoriy) — +7 kun").apply {
+            textSize = 15f
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+        }
+        pro.addView(ref, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(10) })
         pro.addView(primary("Bepul boshlash") {
             status.text = "Ulanmoqda…"
+            val refCode = ref.text.toString()
             Thread {
                 try {
-                    val s = HamrohCloud.register(this)
+                    val s = HamrohCloud.register(this, refCode)
                     runOnUiThread {
                         Toast.makeText(this, "Sinov boshlandi: ${s.daysLeft} kun", Toast.LENGTH_LONG).show()
                         next()

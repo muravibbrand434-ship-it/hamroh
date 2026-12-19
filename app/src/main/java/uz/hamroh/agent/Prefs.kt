@@ -74,6 +74,16 @@ object Prefs {
     fun lastCheck(c: Context) = sp(c).getLong("last_check", 0)
     fun setLastCheck(c: Context, t: Long) = sp(c).edit().putLong("last_check", t).apply()
 
+    // --- Ovoz tarifi: "free" (telefonning o'zi) yoki "gemini" (yaxshiroq) ---
+    fun voiceMode(c: Context) = sp(c).getString("voice_mode", "free") ?: "free"
+    fun geminiVoiceKey(c: Context) = sp(c).getString("gemini_voice_key", "") ?: ""
+    fun setVoice(c: Context, mode: String, key: String) = sp(c).edit().putString("voice_mode", mode)
+        .putString("gemini_voice_key", key.trim()).apply()
+
+    // --- Keksalar rejimi: katta harflar, oddiy ko'rinish ---
+    fun bigMode(c: Context) = sp(c).getBoolean("big_mode", false)
+    fun setBigMode(c: Context, v: Boolean) = sp(c).edit().putBoolean("big_mode", v).apply()
+
     /** AI ishlashga tayyormi (kalit yoki Pro token bor). */
     fun ready(c: Context): Boolean = key(c).isNotBlank() && (provider(c) != "hamroh" || serverUrl(c).isNotBlank())
 }

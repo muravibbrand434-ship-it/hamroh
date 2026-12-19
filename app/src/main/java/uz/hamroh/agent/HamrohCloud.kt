@@ -13,7 +13,8 @@ object HamrohCloud {
     private const val SERVER_INFO = "https://raw.githubusercontent.com/muravibbrand434-ship-it/hamroh/main/server.json"
 
     data class Status(val name: String, val plan: String, val active: Boolean, val daysLeft: Int,
-                      val priceText: String, val contact: String)
+                      val priceText: String, val contact: String, val refCode: String = "", val kind: String = "",
+                      val paired: Boolean = false)
 
     /** Saqlangan manzil, bo'lmasa GitHub'dagi server.json dan. */
     fun serverUrl(c: Context, refresh: Boolean = false): String {
@@ -60,15 +61,16 @@ object HamrohCloud {
 
     private fun status(o: JSONObject) = Status(
         o.optString("name"), o.optString("plan"), o.optBoolean("active"), o.optInt("days_left"),
-        o.optString("price_text"), o.optString("contact"),
+        o.optString("price_text"), o.optString("contact"), o.optString("ref_code"), o.optString("kind"),
+        o.optBoolean("paired"),
     )
 
     /** Yangi foydalanuvchi: 3 kunlik bepul sinov. */
-    fun register(c: Context): Status {
+    fun register(c: Context, ref: String = ""): Status {
         val base = serverUrl(c, refresh = true)
         if (base.isBlank()) throw IOException("Server manzili topilmadi. Sozlamalarda kiriting.")
         val o = call("$base/v1/register", "POST",
-            JSONObject().put("name", Prefs.name(c)).put("platform", "android ${Build.VERSION.RELEASE}"))
+            JSONObject().put("name", Prefs.name(c)).put("platform", "android ${Build.VERSION.RELEASE}").put("ref", ref.trim()))
         Prefs.setToken(c, o.getString("token"))
         Prefs.setProvider(c, "hamroh")
         return status(o)
@@ -97,5 +99,26 @@ object HamrohCloud {
             val fresh = serverUrl(c, refresh = true)
             if (fresh != base && fresh.isNotBlank()) call("$fresh/v1/chat", "POST", body).optString("text") else throw e
         }
+    }
+
+    // --- Telefon ↔ kompyuter ---
+    fun pairJoin(c: Context, code: String) {
+        call("${serverUrl(c)}/v1/pair/join", "POST", JSONObject().put("token", Prefs.token(c)).put("code", code.trim()))
+    }
+
+    /** Buyruqni kompyuterga yuboradi va natijani kutadi (ko'pi bilan ~3 daqiqa). */
+    fun sendToPc(c: Context, text: String, onWait: (String) -> Unit = {}): String {
+        val base = serverUrl(c)
+        val id = call("$base/v1/relay/send", "POST", JSONObject().put("token", Prefs.token(c)).put("text", text)).optInt("id")
+        for (i in 0 until 60) {
+            Thread.sleep(3000)
+            val st = call("$base/v1/relay/status", "POST", JSONObject().put("token", Prefs.token(c)).put("id", id))
+            when (st.optString("status")) {
+                "done" -> return st.optString("result").ifBlank { "Kompyuter bajardi." }
+                "taken" -> onWait("Kompyuter bajaryapti…")
+                else -> onWait("Kompyuter javobini kutyapman… (kompyuterda Hamroh ochiq bo'lishi kerak)")
+            }
+        }
+        return "Kompyuter 3 daqiqada javob bermadi. Kompyuterda Hamroh ochiqligini tekshiring."
     }
 }
