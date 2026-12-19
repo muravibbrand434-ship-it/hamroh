@@ -27,8 +27,8 @@ class SettingsActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val green = Color.parseColor("#00463C")
-        window.statusBarColor = green
+        val green = Milliy.LAZURI
+        window.statusBarColor = Milliy.LAZURI_DARK
 
         val col = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -38,20 +38,30 @@ class SettingsActivity : Activity() {
             text = t
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#0F1F1B"))
+            setTextColor(Milliy.SIYOH)
             setPadding(0, dp(18), 0, dp(6))
         }
         fun field() = EditText(this).apply {
             textSize = 16f
-            background = GradientDrawable().apply { setColor(Color.parseColor("#EEF2EE")); cornerRadius = dp(12).toFloat() }
+            background = GradientDrawable().apply { setColor(Milliy.QOGOZ); setStroke(dp(1), Milliy.OLTIN_LIGHT); cornerRadius = dp(12).toFloat() }
             setPadding(dp(14), dp(12), dp(14), dp(12))
         }
 
-        col.addView(TextView(this).apply {
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = GirihDrawable(cell = dp(44).toFloat())
+            setPadding(dp(20), dp(28), dp(20), dp(24))
+        }
+        header.addView(TextView(this).apply {
             text = "Sozlamalar"
-            textSize = 26f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(green)
+            textSize = 28f
+            typeface = Typeface.create("serif", Typeface.BOLD)
+            setTextColor(Color.WHITE)
+        })
+        header.addView(TextView(this).apply {
+            text = "Hamroh — sizning shaxsiy yordamchingiz"
+            textSize = 14f
+            setTextColor(Milliy.OLTIN_LIGHT)
         })
 
         col.addView(label("Qaysi AI bilan ishlaymiz"))
@@ -65,7 +75,7 @@ class SettingsActivity : Activity() {
             hint = "Kalitni shu yerga qo'ying"
         }
         col.addView(key)
-        val help = TextView(this).apply { textSize = 13f; setTextColor(Color.parseColor("#5D6F68")); setPadding(0, dp(6), 0, 0) }
+        val help = TextView(this).apply { textSize = 13f; setTextColor(Milliy.SIYOH_SOFT); setPadding(0, dp(6), 0, 0) }
         col.addView(help)
 
         col.addView(label("Model"))
@@ -123,10 +133,15 @@ class SettingsActivity : Activity() {
         col.addView(TextView(this).apply {
             text = "Asosiy yordamchi qilsangiz, quvvat yoki «Home» tugmasini bosib turganda Hamroh darrov ochiladi va sizni tinglaydi.\n\nKalit faqat shu telefonda saqlanadi va faqat siz tanlagan AI'ga yuboriladi."
             textSize = 13f
-            setTextColor(Color.parseColor("#5D6F68"))
+            setTextColor(Milliy.SIYOH_SOFT)
             setPadding(0, dp(16), 0, 0)
         })
 
-        setContentView(ScrollView(this).apply { setBackgroundColor(Color.WHITE); addView(col) })
+        val page = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setBackgroundColor(Milliy.QOGOZ) }
+        page.addView(header)
+        page.addView(View(this).apply { background = BorderDrawable() },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(12)))
+        page.addView(col)
+        setContentView(ScrollView(this).apply { setBackgroundColor(Milliy.QOGOZ); addView(page) })
     }
 }

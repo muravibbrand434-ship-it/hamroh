@@ -51,7 +51,7 @@ class Overlay(private val svc: AccessibilityService) {
                 val row = LinearLayout(svc).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
-                    background = card(Color.parseColor("#00463C"))
+                    background = card(Milliy.LAZURI)
                     setPadding(dp(16), dp(10), dp(10), dp(10))
                 }
                 val tv = TextView(svc).apply {
@@ -62,7 +62,7 @@ class Overlay(private val svc: AccessibilityService) {
                 val stop = Button(svc).apply {
                     this.text = "To'xtat"
                     setTextColor(Color.WHITE)
-                    background = card(Color.parseColor("#FF6F59"))
+                    background = card(Milliy.ANOR)
                     setOnClickListener { onStop?.invoke() }
                 }
                 row.addView(tv, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
@@ -100,18 +100,18 @@ class Overlay(private val svc: AccessibilityService) {
         main.post {
             val box = LinearLayout(svc).apply {
                 orientation = LinearLayout.VERTICAL
-                background = card(Color.WHITE)
+                background = card(Milliy.QOGOZ).apply { setStroke(dp(2), Milliy.OLTIN) }
                 elevation = dp(8).toFloat()
                 setPadding(dp(20), dp(18), dp(20), dp(14))
             }
             val title = TextView(svc).apply {
                 text = "Hamroh so'rayapti"
-                setTextColor(Color.parseColor("#00463C"))
+                setTextColor(Milliy.LAZURI)
                 textSize = 14f
             }
             val q = TextView(svc).apply {
                 text = question
-                setTextColor(Color.parseColor("#0F1F1B"))
+                setTextColor(Milliy.SIYOH)
                 textSize = 17f
                 setPadding(0, dp(6), 0, dp(12))
             }
@@ -131,7 +131,7 @@ class Overlay(private val svc: AccessibilityService) {
             buttons.addView(Button(svc).apply {
                 text = okText
                 setTextColor(Color.WHITE)
-                background = card(Color.parseColor("#00463C"))
+                background = card(Milliy.LAZURI)
                 setOnClickListener { finish(true) }
             }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(48)).apply { marginStart = dp(10) })
             box.addView(title)

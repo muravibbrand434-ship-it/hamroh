@@ -14,7 +14,20 @@ import llm  # noqa: E402
 from agent import Agent  # noqa: E402
 from pc import Computer  # noqa: E402
 
-GREEN, LIME, CORAL, BG, INK = "#00463C", "#E6F5C8", "#FF6F59", "#F4F8F2", "#0F1F1B"
+# Milliy ranglar: lojuvard, firuza, oltin, anor, Samarqand qog'ozi
+LAZURI, LAZURI_DARK, FIRUZA, OLTIN, OLTIN_LIGHT = "#12355B", "#0B2440", "#1C9AA6", "#C9A227", "#F3E3B0"
+ANOR, QOGOZ, SIYOH, SIYOH_SOFT = "#B23A48", "#FBF7EE", "#1B2430", "#5B6573"
+GREEN, LIME, CORAL, BG, INK = LAZURI, OLTIN_LIGHT, FIRUZA, QOGOZ, SIYOH
+
+
+def star_points(cx, cy, outer, inner):
+    import math
+    pts = []
+    for i in range(16):
+        r = outer if i % 2 == 0 else inner
+        a = math.pi * i / 8 - math.pi / 2
+        pts += [cx + r * math.cos(a), cy + r * math.sin(a)]
+    return pts
 FONT = ("Segoe UI", 11)
 
 CFG_DIR = os.path.join(os.environ.get("APPDATA", os.path.expanduser("~")), "Hamroh")
@@ -57,16 +70,21 @@ class App:
 
     # ---------- Interfeys ----------
     def _build(self):
-        top = tk.Frame(self.root, bg=GREEN, padx=14, pady=10)
-        top.pack(fill="x")
-        titles = tk.Frame(top, bg=GREEN)
-        titles.pack(side="left", fill="x", expand=True)
-        tk.Label(titles, text="Hamroh", bg=GREEN, fg="white", font=("Segoe UI", 16, "bold")).pack(anchor="w")
-        self.who = tk.Label(titles, bg=GREEN, fg="#B7D6C4", font=("Segoe UI", 9))
-        self.who.pack(anchor="w")
-        for txt, cmd in (("Sozlamalar", self.open_settings), ("Yangi", self.new_chat)):
-            tk.Button(top, text=txt, command=cmd, bg=LIME, fg=GREEN, relief="flat",
-                      font=("Segoe UI", 10), padx=10, pady=4, cursor="hand2").pack(side="right", padx=(6, 0))
+        self.header = tk.Canvas(self.root, height=78, bg=LAZURI, highlightthickness=0)
+        self.header.pack(fill="x")
+        self.header.bind("<Configure>", self._draw_header)
+        self.title_id = self.header.create_text(18, 30, text="Hamroh", anchor="w", fill="white",
+                                                font=("Georgia", 22, "bold"))
+        self.who_id = self.header.create_text(20, 58, text="", anchor="w", fill=OLTIN_LIGHT, font=("Segoe UI", 9))
+        self.hdr_buttons = []
+        for txt, cmd in (("Yangi", self.new_chat), ("Sozlamalar", self.open_settings)):
+            b = tk.Button(self.header, text=txt, command=cmd, bg=OLTIN_LIGHT, fg=LAZURI, relief="flat",
+                          activebackground=OLTIN, font=("Segoe UI", 10, "bold"), padx=10, pady=3,
+                          cursor="hand2", highlightthickness=1, highlightbackground=OLTIN)
+            self.hdr_buttons.append(self.header.create_window(0, 39, window=b, anchor="e"))
+        self.border = tk.Canvas(self.root, height=14, bg=LAZURI_DARK, highlightthickness=0)
+        self.border.pack(fill="x")
+        self.border.bind("<Configure>", self._draw_border)
         self._update_who()
 
         body = tk.Frame(self.root, bg=BG)
@@ -79,14 +97,15 @@ class App:
         self.chat.pack(side="left", fill="both", expand=True)
         self.chat.tag_configure("user", foreground="white", background=GREEN, lmargin1=80, lmargin2=80,
                                 rmargin=8, spacing1=10, spacing3=4, justify="right")
-        self.chat.tag_configure("bot", foreground=INK, background="white", lmargin1=8, lmargin2=8,
+        self.chat.tag_configure("bot", foreground=INK, background="#FFFFFF", borderwidth=1, relief="solid", lmargin1=8, lmargin2=8,
                                 rmargin=60, spacing1=10, spacing3=4)
         self.chat.tag_configure("status", foreground="#5D6F68", font=("Segoe UI", 10, "italic"),
                                 lmargin1=8, spacing1=6)
 
-        bottom = tk.Frame(self.root, bg="white", padx=8, pady=8)
+        tk.Frame(self.root, bg=OLTIN_LIGHT, height=1).pack(fill="x")
+        bottom = tk.Frame(self.root, bg="white", padx=8, pady=10)
         bottom.pack(fill="x")
-        self.entry = tk.Text(bottom, height=2, wrap="word", font=FONT, bg="#EEF2EE", relief="flat", padx=10, pady=8)
+        self.entry = tk.Text(bottom, height=2, wrap="word", font=FONT, bg=QOGOZ, relief="flat", padx=10, pady=8, highlightthickness=1, highlightbackground=OLTIN_LIGHT, highlightcolor=OLTIN)
         self.entry.pack(side="left", fill="x", expand=True)
         self.entry.bind("<Return>", self._on_enter)
         self.send_btn = tk.Button(bottom, text="➤", command=self.send, bg=CORAL, fg="white",
@@ -99,7 +118,38 @@ class App:
 
     def _update_who(self):
         p = self.cfg.get("provider", "claude")
-        self.who.configure(text=(llm.NAMES[p] + " ulangan") if self._key() else "AI ulanmagan")
+        self.header.itemconfigure(self.who_id, text=(llm.NAMES[p] + " ulangan") if self._key() else "AI ulanmagan")
+
+    def _draw_header(self, e=None):
+        c = self.header
+        c.delete("girih")
+        w, h, cell = c.winfo_width(), 78, 44
+        row, y = 0, 0
+        while y < h + cell:
+            x = 0 if row % 2 == 0 else cell / 2
+            while x < w + cell:
+                c.create_polygon(star_points(x, y, cell * 0.42, cell * 0.24), outline="#3D5A73",
+                                 fill="", width=1, tags="girih")
+                c.create_oval(x - 2, y - 2, x + 2, y + 2, fill="#2B7F8C", outline="", tags="girih")
+                x += cell
+            y += cell / 2
+            row += 1
+        c.tag_lower("girih")
+        x = w - 12
+        for item in self.hdr_buttons:
+            c.coords(item, x, 39)
+            x -= c.nametowidget(c.itemcget(item, "window")).winfo_reqwidth() + 8
+
+    def _draw_border(self, e=None):
+        c = self.border
+        c.delete("all")
+        w, h = c.winfo_width(), 14
+        step, x, i = h * 1.6, h * 0.8, 0
+        while x < w:
+            c.create_polygon(star_points(x, h / 2, h * 0.42, h * 0.2), fill=OLTIN if i % 2 == 0 else FIRUZA,
+                             outline="")
+            x += step
+            i += 1
 
     def add_msg(self, user, text):
         self.chat.configure(state="normal")
@@ -144,7 +194,7 @@ class App:
         self.entry.delete("1.0", "end")
         self.add_msg(True, task)
         self._set_status_line("O'ylayapman…")
-        self.send_btn.configure(text="■")
+        self.send_btn.configure(text="■", bg=ANOR)
         cfg = json.loads(json.dumps(self.cfg))
         threading.Thread(target=self._work, args=(cfg, task), daemon=True).start()
 
@@ -189,7 +239,7 @@ class App:
                     self._clear_status_line()
                     self._hide_status_win()
                     self.add_msg(False, val)
-                    self.send_btn.configure(text="➤")
+                    self.send_btn.configure(text="➤", bg=FIRUZA)
                 elif kind == "hide":
                     self.root.iconify()
                 elif kind == "show":
@@ -209,13 +259,13 @@ class App:
             w = tk.Toplevel(self.root)
             w.overrideredirect(True)
             w.attributes("-topmost", True)
-            w.configure(bg=GREEN)
+            w.configure(bg=LAZURI, highlightthickness=2, highlightbackground=OLTIN)
             sw = self.root.winfo_screenwidth()
             w.geometry(f"420x64+{sw - 440}+20")
-            self.status_lbl = tk.Label(w, bg=GREEN, fg="white", font=("Segoe UI", 10),
+            self.status_lbl = tk.Label(w, bg=LAZURI, fg="white", font=("Segoe UI", 10),
                                        wraplength=300, justify="left", anchor="w")
             self.status_lbl.pack(side="left", fill="both", expand=True, padx=12)
-            tk.Button(w, text="To'xtat", command=self.agent.stop, bg=CORAL, fg="white", relief="flat",
+            tk.Button(w, text="To'xtat", command=self.agent.stop, bg=ANOR, fg="white", relief="flat",
                       font=("Segoe UI", 10, "bold"), padx=10, cursor="hand2").pack(side="right", padx=8, pady=12)
             self.status_win = w
         self.status_lbl.configure(text="Hamroh: " + text[:140])
@@ -229,7 +279,7 @@ class App:
         d = tk.Toplevel(self.root)
         d.title("Hamroh so'rayapti")
         d.attributes("-topmost", True)
-        d.configure(bg="white", padx=20, pady=16)
+        d.configure(bg="white", padx=20, pady=16, highlightthickness=2, highlightbackground=OLTIN)
         d.resizable(False, False)
         tk.Label(d, text="Hamroh so'rayapti", bg="white", fg=GREEN, font=("Segoe UI", 10, "bold")).pack(anchor="w")
         tk.Label(d, text=question, bg="white", fg=INK, font=("Segoe UI", 12), wraplength=380,
@@ -264,7 +314,11 @@ class App:
         def label(t):
             tk.Label(d, text=t, bg="white", fg=INK, font=("Segoe UI", 10, "bold")).pack(anchor="w", pady=(12, 4))
 
-        tk.Label(d, text="Sozlamalar", bg="white", fg=GREEN, font=("Segoe UI", 16, "bold")).pack(anchor="w")
+        tk.Label(d, text="Sozlamalar", bg="white", fg=LAZURI, font=("Georgia", 18, "bold")).pack(anchor="w")
+        bar = tk.Canvas(d, height=10, bg="white", highlightthickness=0, width=360)
+        bar.pack(anchor="w", pady=(4, 0))
+        for i in range(14):
+            bar.create_polygon(star_points(8 + i * 26, 5, 5, 2.4), fill=OLTIN if i % 2 == 0 else FIRUZA, outline="")
         label("Qaysi AI bilan ishlaymiz")
         names = [llm.NAMES[p] for p in llm.PROVIDERS]
         prov_var = tk.StringVar(value=llm.NAMES[self.cfg.get("provider", "claude")])

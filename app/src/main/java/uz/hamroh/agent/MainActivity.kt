@@ -23,10 +23,10 @@ import android.widget.Toast
 /** Asosiy oyna: suhbat. Ochilishi bilan darrov ishlaydi. */
 class MainActivity : Activity() {
 
-    private val green = Color.parseColor("#00463C")
-    private val lime = Color.parseColor("#E6F5C8")
-    private val coral = Color.parseColor("#FF6F59")
-    private val bg = Color.parseColor("#F4F8F2")
+    private val green = Milliy.LAZURI
+    private val lime = Milliy.OLTIN_LIGHT
+    private val coral = Milliy.FIRUZA
+    private val bg = Milliy.QOGOZ
 
     private lateinit var list: LinearLayout
     private lateinit var scroll: ScrollView
@@ -43,11 +43,14 @@ class MainActivity : Activity() {
 
     private fun dp(v: Int) = (v * resources.displayMetrics.density).toInt()
     private fun round(color: Int, r: Int) = GradientDrawable().apply { setColor(color); cornerRadius = dp(r).toFloat() }
+    private fun framed(color: Int, r: Int, stroke: Int) = GradientDrawable().apply {
+        setColor(color); cornerRadius = dp(r).toFloat(); setStroke(dp(1), stroke)
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Voice.init(this)
-        window.statusBarColor = green
+        window.statusBarColor = Milliy.LAZURI_DARK
         setContentView(buildUi())
         if (history.isEmpty()) {
             history.add(false to "Salom! Men Hamroh — shaxsiy yordamchingizman. Nima qilay? Masalan: «Telegramda onamga ertaga boraman deb yoz» yoki «shu inglizcha xatni tarjima qil».")
@@ -94,23 +97,24 @@ class MainActivity : Activity() {
         val top = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(green)
-            setPadding(dp(16), dp(12), dp(12), dp(12))
+            background = GirihDrawable(cell = dp(44).toFloat())
+            setPadding(dp(16), dp(16), dp(12), dp(16))
         }
         val titles = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         titles.addView(TextView(this).apply {
             text = "Hamroh"
             setTextColor(Color.WHITE)
-            textSize = 20f
-            typeface = Typeface.DEFAULT_BOLD
+            textSize = 24f
+            typeface = Typeface.create("serif", Typeface.BOLD)
+            setShadowLayer(6f, 0f, 2f, Milliy.LAZURI_DARK)
         })
-        who = TextView(this).apply { setTextColor(Color.parseColor("#B7D6C4")); textSize = 13f }
+        who = TextView(this).apply { setTextColor(Milliy.OLTIN_LIGHT); textSize = 13f; setShadowLayer(4f, 0f, 1f, Milliy.LAZURI_DARK) }
         titles.addView(who)
         top.addView(titles, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
         top.addView(Button(this).apply {
             text = "Yangi"
-            setTextColor(green)
-            background = round(lime, 12)
+            setTextColor(Milliy.LAZURI)
+            background = framed(Milliy.OLTIN_LIGHT, 14, Milliy.OLTIN)
             setOnClickListener {
                 Agent.clearMemory()
                 history.clear()
@@ -120,27 +124,29 @@ class MainActivity : Activity() {
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)))
         top.addView(Button(this).apply {
             text = "Sozlamalar"
-            setTextColor(green)
-            background = round(lime, 12)
+            setTextColor(Milliy.LAZURI)
+            background = framed(Milliy.OLTIN_LIGHT, 14, Milliy.OLTIN)
             setOnClickListener { startActivity(Intent(this@MainActivity, SettingsActivity::class.java)) }
         }, LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, dp(44)).apply { marginStart = dp(8) })
         root.addView(top)
+        root.addView(View(this).apply { background = BorderDrawable() },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(12)))
 
         // Ruxsat banneri
         banner = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#FFE3DE"))
+            background = framed(Color.parseColor("#FFF4DA"), 0, Milliy.OLTIN)
             setPadding(dp(16), dp(12), dp(16), dp(12))
         }
         banner.addView(TextView(this).apply {
             text = "Telefonni boshqarishim uchun ruxsat bering: Maxsus imkoniyatlar → Hamroh → Yoqish."
-            setTextColor(Color.parseColor("#8A2B1C"))
+            setTextColor(Milliy.SIYOH)
             textSize = 15f
         })
         banner.addView(Button(this).apply {
             text = "Ruxsat berish"
             setTextColor(Color.WHITE)
-            background = round(coral, 12)
+            background = round(Milliy.LAZURI, 14)
             setOnClickListener {
                 startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS))
                 Toast.makeText(this@MainActivity, "«Hamroh»ni topib yoqing", Toast.LENGTH_LONG).show()
@@ -160,14 +166,14 @@ class MainActivity : Activity() {
         val bottom = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setBackgroundColor(Color.WHITE)
-            setPadding(dp(8), dp(8), dp(8), dp(8))
+            background = framed(Color.WHITE, 0, Milliy.OLTIN_LIGHT)
+            setPadding(dp(8), dp(10), dp(8), dp(10))
         }
         input = EditText(this).apply {
             hint = "Buyruq yozing yoki 🎤 bosing"
             textSize = 16f
             maxLines = 5
-            background = round(Color.parseColor("#EEF2EE"), 22)
+            background = framed(Milliy.QOGOZ, 22, Milliy.OLTIN_LIGHT)
             setPadding(dp(14), dp(10), dp(14), dp(10))
             imeOptions = EditorInfo.IME_ACTION_SEND
             setOnEditorActionListener { _, id, ev ->
@@ -178,7 +184,7 @@ class MainActivity : Activity() {
         bottom.addView(Button(this).apply {
             text = "🎤"
             textSize = 18f
-            background = round(lime, 24)
+            background = framed(Milliy.OLTIN_LIGHT, 24, Milliy.OLTIN)
             setOnClickListener { startVoice() }
         }, LinearLayout.LayoutParams(dp(48), dp(48)).apply { marginStart = dp(6) })
         send = Button(this).apply {
@@ -204,8 +210,9 @@ class MainActivity : Activity() {
                 setTextColor(Color.WHITE)
                 background = round(green, 18)
             } else {
-                setTextColor(Color.parseColor("#0F1F1B"))
-                background = round(Color.WHITE, 18)
+                setTextColor(Milliy.SIYOH)
+                background = framed(Color.WHITE, 18, Milliy.OLTIN_LIGHT)
+                elevation = dp(1).toFloat()
             }
         }
         val lp = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply {
@@ -230,6 +237,7 @@ class MainActivity : Activity() {
         addBubble(true, task)
         val status = addBubble(false, "O'ylayapman…", save = false)
         send.text = "■"
+        send.background = round(Milliy.ANOR, 24)
         Thread {
             val answer = Agent.run(applicationContext, task) { thought ->
                 runOnUiThread { status.text = "⏳ $thought" }
@@ -239,6 +247,7 @@ class MainActivity : Activity() {
                 list.removeView(status)
                 addBubble(false, answer)
                 send.text = "➤"
+                send.background = round(Milliy.FIRUZA, 24)
                 if (Prefs.speak(this)) Voice.say(answer)
             }
             // Vazifa boshqa ilovada tugagan bo'lsa, javobni ko'rsatish uchun Hamroh'ga qaytamiz
