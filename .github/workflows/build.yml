@@ -51,11 +51,12 @@ jobs:
           Copy-Item server/README_server.txt pkg/Hamroh-Server/
           Invoke-WebRequest -Uri https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-windows-amd64.exe -OutFile pkg/Hamroh-Server/cloudflared.exe
           Compress-Archive -Path pkg/Hamroh-Server -DestinationPath Hamroh-Server.zip
+          Copy-Item dist/Hamroh.exe Hamroh.exe
       - uses: actions/upload-artifact@v4
         with:
           name: hamroh-exe
           path: |
-            dist/Hamroh.exe
+            Hamroh.exe
             Hamroh-Server.zip
 
   release:
