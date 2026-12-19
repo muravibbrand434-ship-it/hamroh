@@ -46,15 +46,37 @@ def stop():
             pass
 
 
-def say(cfg, text):
+def play_wav(wav, my):
+    """WAV'ni ijro etadi; stop() bosilsa, darrov to'xtaydi."""
+    import io
+    import wave
+    import sounddevice as sd
+    with wave.open(io.BytesIO(wav)) as f:
+        with sd.RawOutputStream(samplerate=f.getframerate(), channels=f.getnchannels(), dtype="int16") as out:
+            while my == _seq:
+                b = f.readframes(2400)
+                if not b:
+                    return
+                out.write(b)
+            out.abort()
+
+
+def say(cfg, text, on_end=None):
     """Matnni orqa fonda ovoz chiqarib aytadi (ilova qotib qolmaydi)."""
     text = _clean(text)
     if not text or not cfg.get("speak", True) or os.environ.get("HAMROH_NO_VOICE"):
+        if on_end:
+            on_end()
         return
     stop()
     with _lock:
         my = _seq
-    threading.Thread(target=_run, args=(dict(cfg), text, my), daemon=True).start()
+
+    def work():
+        _run(dict(cfg), text, my)
+        if on_end and my == _seq:
+            on_end()
+    threading.Thread(target=work, daemon=True).start()
 
 
 def _run(cfg, text, my):
@@ -69,8 +91,7 @@ def _run(cfg, text, my):
         return
     if wav and sys.platform == "win32":
         try:
-            import winsound
-            winsound.PlaySound(wav, winsound.SND_MEMORY | winsound.SND_NODEFAULT)
+            play_wav(wav, my)
             return
         except Exception:
             pass
@@ -97,6 +118,7 @@ def _local(text, my):
             _proc = p
         p.stdin.write(text.encode("utf-8"))
         p.stdin.close()
+        p.wait(timeout=120)
     except Exception:
         pass
 

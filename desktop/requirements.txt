@@ -1,3 +1,5 @@
 pyautogui==0.9.54
 uiautomation==2.0.29
 pillow==11.0.0
+sounddevice==0.5.6
+numpy==2.5.5

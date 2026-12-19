@@ -16,6 +16,7 @@ import llm  # noqa: E402
 from agent import Agent  # noqa: E402
 import store as st  # noqa: E402
 import telegram_bot as tg  # noqa: E402
+import mic  # noqa: E402
 import voice  # noqa: E402
 from pc import Computer  # noqa: E402
 
@@ -80,6 +81,11 @@ class App:
         self.bot = tg.Bot(self)
         self.status_win = None
         self.status_lbl = None
+        self.listening = False   # mikrofon yoniq
+        self.live = False        # jonli suhbat: javobdan keyin yana tinglaydi
+        self._misses = 0
+        self._mic_stop = threading.Event()
+        self._mic_id = 0
         self._build()
         self.root.after(80, self._pump)
         self._load_chat()
@@ -132,20 +138,29 @@ class App:
         self.chat.pack(side="left", fill="both", expand=True)
         self.chat.tag_configure("user", foreground="white", background=GREEN, lmargin1=80, lmargin2=80,
                                 rmargin=8, spacing1=10, spacing3=4, justify="right")
-        self.chat.tag_configure("bot", foreground=INK, background="#FFFFFF", borderwidth=1, relief="solid", lmargin1=8, lmargin2=8,
-                                rmargin=60, spacing1=10, spacing3=4)
+        self.chat.tag_configure("bot", foreground=INK, lmargin1=8, lmargin2=8, rmargin=40, spacing1=8, spacing2=3, spacing3=6)
+        self.chat.tag_configure("bubble", justify="right", rmargin=6, spacing1=10, spacing3=6)
         self.chat.tag_configure("status", foreground=SIYOH_SOFT, font=("Segoe UI", 10, "italic"),
                                 lmargin1=8, spacing1=6)
 
         tk.Frame(self.root, bg=OLTIN_LIGHT, height=1).pack(fill="x")
+        live_row = tk.Frame(self.root, bg="white", padx=8)
+        live_row.pack(fill="x", pady=(0, 0))
+        self.live_btn = tk.Button(live_row, command=self.toggle_live, relief="flat", font=("Segoe UI Semibold", 11),
+                                  pady=6, cursor="hand2")  # hamma bo'limda ko'rinadi
+        self.live_btn.pack(fill="x", pady=(8, 0))
         bottom = tk.Frame(self.root, bg="white", padx=8, pady=10)
         bottom.pack(fill="x")
-        self.entry = tk.Text(bottom, height=2, wrap="word", font=FONT, bg=QOGOZ, relief="flat", padx=10, pady=8, highlightthickness=1, highlightbackground=OLTIN_LIGHT, highlightcolor=OLTIN)
+        self.entry = tk.Text(bottom, height=2, width=10, wrap="word", font=FONT, bg=QOGOZ, relief="flat", padx=10, pady=8, highlightthickness=1, highlightbackground=OLTIN_LIGHT, highlightcolor=OLTIN)
         self.entry.pack(side="left", fill="x", expand=True)
         self.entry.bind("<Return>", self._on_enter)
         self.send_btn = tk.Button(bottom, text="➤", command=self.send, bg=CORAL, fg="white",
                                   relief="flat", font=("Segoe UI", 14, "bold"), width=3, cursor="hand2")
         self.send_btn.pack(side="right", padx=(6, 0), fill="y")
+        self.mic_btn = tk.Button(bottom, text="🎤", command=self.toggle_mic, relief="flat",
+                                 font=("Segoe UI Emoji", 14), width=3, cursor="hand2")
+        self.mic_btn.pack(side="right", padx=(6, 0), fill="y")
+        self._draw_mic()
         self.entry.focus_set()
         self.tabbar = tk.Frame(self.root, bg="white", padx=6, pady=6, highlightthickness=1, highlightbackground=OLTIN_LIGHT)
         self.tabbar.pack(fill="x")
@@ -202,9 +217,145 @@ class App:
         if save:
             self.store.add_chat(user, text)
         self.chat.configure(state="normal")
-        self.chat.insert("end", " " + text + " \n", "user" if user else "bot")
+        if user:  # yozma ham, ovozli ham bir xil ko'rinadi
+            start = self.chat.index("end-1c")
+            self.chat.window_create("end", window=self._bubble(text))
+            self.chat.insert("end", "\n")
+            self.chat.tag_add("bubble", start, "end-1c")
+        else:
+            self.chat.insert("end", text + "\n", "bot")
         self.chat.configure(state="disabled")
         self.chat.see("end")
+
+    def _bubble(self, text):
+        c = tk.Canvas(self.chat, bg=BG, highlightthickness=0, cursor="arrow")
+        wide = max(220, int((self.chat.winfo_width() if self.chat.winfo_width() > 50 else 480) * 0.68))
+        t = c.create_text(16, 10, text=text, anchor="nw", width=wide, font=FONT, fill=INK)
+        x1, y1, x2, y2 = c.bbox(t)
+        w, h, r = x2 + 16, y2 + 10, 18
+        pts = (r, 0, r, 0, w - r, 0, w - r, 0, w, 0, w, r, w, r, w, h - r, w, h - r, w, h, w - r, h, w - r, h,
+               r, h, r, h, 0, h, 0, h - r, 0, h - r, 0, r, 0, r, 0, 0)
+        c.tag_lower(c.create_polygon(pts, smooth=True, fill=OLTIN_LIGHT, outline=""), t)
+        c.configure(width=w, height=h)
+
+        def copy(_):
+            self.root.clipboard_clear()
+            self.root.clipboard_append(text)
+        c.bind("<Button-3>", copy)  # o'ng tugma: nusxa olish
+        c.bind("<MouseWheel>", lambda e: self.chat.yview_scroll(int(-e.delta / 40), "units"))
+        return c
+
+    # ---------- Ovozli suhbat ----------
+    def _draw_mic(self):
+        self.mic_btn.configure(text="■" if self.listening else "🎤", bg=ANOR if self.listening else SURFACE2,
+                               fg="white" if self.listening else INK)
+        self.live_btn.configure(text="■  Suhbatni tugatish" if self.live else "🎙  Jonli suhbat",
+                                bg=ANOR if self.live else LAZURI, fg="white")
+
+    def toggle_mic(self):
+        if self.listening:
+            self._mic_stop.set()  # gap tugadi — darrov yuboriladi
+        else:
+            self.listen()
+
+    def toggle_live(self):
+        self.live = not self.live
+        self._misses = 0
+        if self.live:
+            self.listen()
+        else:
+            self._cancel_listen()
+            voice.stop()
+        self._draw_mic()
+
+    def _cancel_listen(self):
+        if self.listening:
+            self._mic_id += 1  # kelayotgan natija bekor
+            self._mic_stop.set()
+            self.listening = False
+            self._clear_status_line()
+            self._draw_mic()
+
+    def listen(self):
+        if self.listening or self.agent.running:
+            return
+        if not self._key():
+            self.live = False
+            self._draw_mic()
+            self.open_settings()
+            return
+        voice.stop()
+        if self.tab != "suhbat":
+            self.show_tab("suhbat")
+        self._mic_id += 1
+        self._mic_stop = threading.Event()
+        self.listening = True
+        self._draw_mic()
+        self._set_status_line("Eshityapman… gapiring")
+        threading.Thread(target=self._listen_work, args=(self._mic_id, self._mic_stop, json.loads(json.dumps(self.cfg))),
+                         daemon=True).start()
+
+    def _listen_work(self, mid, stop, cfg):
+        def later(fn, *a):
+            self.q.put(("call", lambda: fn(*a) if mid == self._mic_id else None))
+        try:
+            wav = mic.record(stop)
+            if wav and mid == self._mic_id:
+                later(self._set_status_line, "Tushunyapman…")
+                later(self._heard, self._to_text(cfg, wav, "audio/wav"))
+            else:
+                later(self._heard, "")
+        except Exception as e:  # noqa: BLE001
+            later(self._mic_error, str(e))
+
+    def _to_text(self, cfg, data, mime):
+        if cfg.get("provider", "hamroh") == "hamroh" and not cfg.get("gemini_voice_key"):
+            last = self.store.chat()[-6:]
+            ctx = "\n".join(("Foydalanuvchi: " if l["u"] else "Hamroh: ") + l["t"][:200] for l in last)
+            return cloud.transcribe(cfg, data, mime, ctx)
+        import base64
+        key = cfg.get("gemini_voice_key") or cfg.get("keys", {}).get("gemini", "")
+        if not key:
+            raise RuntimeError("Ovozni tushunish uchun Gemini kaliti kerak.")
+        return llm.complete("gemini", key, llm.DEFAULT_MODELS["gemini"], "Ovozni so'zma-so'z, asl tilida yozib ber.",
+                            [{"role": "user", "text": "Faqat yozuvni qaytar."}], None,
+                            {"data": base64.b64encode(data).decode(), "mime": mime}).strip()
+
+    def _mic_off(self):
+        self.listening = False
+        self._clear_status_line()
+        self._draw_mic()
+
+    def _mic_error(self, msg):
+        self.live = False
+        self._mic_off()
+        self.add_msg(False, "⚠ Ovozda xato: " + msg, save=False)
+
+    def _heard(self, text):
+        self._mic_off()
+        if not text:
+            self._misses += 1
+            if self.live and self._misses < 3:
+                self.listen()
+                return
+            self.live = False
+            self._draw_mic()
+            self._set_status_line("Gap eshitilmadi. Mikrofonni bosib, qayta gapiring.")
+            return
+        self._misses = 0
+        word = "".join(ch for ch in text.lower() if ch.isalpha() or ch == " ").strip()
+        if self.live and word in ("toxta", "boldi", "rahmat boldi", "boldi rahmat", "xayr", "suhbatni tugat"):
+            self.live = False
+            self._draw_mic()
+            self.add_msg(True, text)
+            self.add_msg(False, "Xo'p, suhbatni tugatdim.")
+            voice.say(self.cfg, "Xo'p, suhbatni tugatdim.")
+            return
+        self.start_task(text)
+
+    def _spoken(self):
+        """Javob aytib bo'lindi: jonli suhbatda yana tinglaymiz."""
+        self.q.put(("call", lambda: self.listen() if self.live else None))
 
     def _set_status_line(self, text):
         self._clear_status_line()
@@ -241,6 +392,7 @@ class App:
             self.open_settings()
             return
         self.entry.delete("1.0", "end")
+        self._cancel_listen()
         self.start_task(task)
 
     def start_task(self, task, task_id=None, prefix="", on_done=None):
@@ -302,7 +454,7 @@ class App:
                     self._clear_status_line()
                     self._hide_status_win()
                     self.add_msg(False, val)
-                    voice.say(self.cfg, val)
+                    voice.say({**self.cfg, "speak": True} if self.live else self.cfg, val, self._spoken)
                     self.send_btn.configure(text="➤", bg=FIRUZA)
                     self._render_tabbar()
                     cb, self._on_done = self._on_done, None
@@ -620,15 +772,8 @@ class App:
 
     def transcribe(self, data, mime="audio/ogg"):
         """Ovozli xabar → matn (Gemini) → qisqa mazmun (asosiy AI)."""
-        import base64
-        key = self.cfg.get("gemini_voice_key", "")
-        if not key:
-            return ("Ovozli xabarlarni kompyuterda tushunish uchun Sozlamalarda «Yaxshi ovoz (Gemini)» kalitini qo'shing. "
-                    "Telefondagi Hamroh esa ovozli xabarni bepul yozib bera oladi.")
         try:
-            text = llm.complete("gemini", key, "gemini-2.5-flash", "Ovozli xabarni so'zma-so'z, asl tilida yozib ber.",
-                                [{"role": "user", "text": "Faqat yozuvni qaytar."}], None,
-                                {"data": base64.b64encode(data).decode(), "mime": mime}).strip()
+            text = self._to_text(json.loads(json.dumps(self.cfg)), data, mime)
         except Exception as e:  # noqa: BLE001
             return f"⚠ Ovozni tanib bo'lmadi: {e}"
         cfg = json.loads(json.dumps(self.cfg))

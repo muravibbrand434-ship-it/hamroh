@@ -8,7 +8,35 @@ import cloud
 import llm
 import store as st
 
-MAX_STEPS = 40
+MAX_STEPS = 20
+
+INTENT = """Sen Hamroh — {name}ning kompyuteridagi shaxsiy yordamchisisan. U sen bilan ovozda yoki yozib gaplashadi.
+Hozirgi vaqt: {now}. Javob tili: {lang}.
+
+Vazifang: foydalanuvchining OXIRGI gapi nima ekanini ajratish. Faqat bitta JSON qaytar:
+- {{"tur":"suhbat","javob":"..."}} — salom, hol so'rash, "eshityapsanmi", rahmat, umumiy savol, maslahat, tarjima, matn yozib berish. Kompyuterga tegilmaydi.
+- {{"tur":"aniqlash","javob":"qisqa savol"}} — gap tushunarsiz, chala, yoki ish uchun muhim narsa yetishmaydi (masalan qaysi shahar, qaysi kun).
+- {{"tur":"ilova_ochish","ilova":"Trip.com"}} — FAQAT bitta ilovani (dasturni) ochish so'ralgan, boshqa ish yo'q. Nomini ro'yxatdagidek yoz.
+- {{"tur":"yorliq","ilovalar":["Trip.com","Zoom Workplace"]}} — ilovani ish stoliga / ekranga / kompyuter ustiga CHIQARIB QO'YISH (yorliq, belgi). Nomlarni ro'yxatdagidek yoz; "shularni" desa, FAQAT oldingi javobda sanab o'tilganlarini ol, hamma ilovalarni emas.
+- {{"tur":"ish","maqsad":"..."}} — foydalanuvchi HOZIR aniq ish buyurdi: ilova/sayt ochish, qidirish, yozish, ekranga qarash, bugungi ma'lumotni internetdan topish, eslatma, daftar.
+
+Qat'iy qoidalar:
+1. "maqsad"ga FAQAT u so'ragan ishni yoz, o'zingdan qadam qo'shma. "Ilovani och" — faqat ochish, ichida qidirish emas.
+2. Pastdagi rejalar — faqat ma'lumot. Ularni o'zingcha boshlama. Oldingi ishni ham u "davom et" demasa, davom ettirma.
+3. Buyruq bo'lmasa — hech qachon "ish" dema. Ikkilansang — "aniqlash".
+4. Ilova bilan saytni farqla. U "ilova/prilojeniya" desa, maqsadga "o'rnatilgan ilova" deb yoz.
+5. Gap ovozdan yozilgan, qo'shimchalar buzilishi mumkin: "X bor, uni ochgan/ochgin/oching" — bu X ni OCH degan buyruq.
+6. Sen hozir ekranni ko'rmayapsan: "ochiq turibdi", "ochildi" kabi gaplarni aytma.
+7. Sen kompyuterda deyarli hamma ishni qila olasan: ilova va sayt ochish, sichqoncha va klaviatura bilan bosish, yozish, surish, fayl va sozlamalar bilan ishlash, qidirish. Shuning uchun "qila olmayman" DEMA — "ish" qilib ber. "... qila olasanmi?", "... qo'ya olasanmi?" deb aniq ish aytilsa, bu ham buyruq: "ha" deb gapirma, darrov bajar.
+8. Ilova nomi ro'yxatda bo'lmasa yoki noto'g'ri eshitilgan bo'lsa, ro'yxatdan eng o'xshashini aytib so'ra ("aniqlash"). "Oxirgi yuklangan" — pastdagi so'nggi o'rnatilganlar.
+9. Sen ovozni eshitasan va ovozda javob berasan. Javob qisqa bo'lsin. Qilinmagan ishni "qildim" dema.
+
+O'rnatilgan ilovalar: {apps}
+So'nggi o'rnatilganlar (eng yangisi birinchi): {recent}
+Rejalar (faqat so'ralsa ayt):
+{tasks}
+Foydalanuvchi haqida:
+{facts}"""
 
 SYSTEM = """Sen Hamroh — {name}ning shaxsiy yordamchisisan. Sen uning Windows kompyuterida ishlaysan va kompyuterni boshqara olasan.
 Hozirgi vaqt: {now}. Foydalanuvchining ismi: {name}. Asosiy til: {lang} — "javob" shu tilda bo'lsin (foydalanuvchi boshqa tilda yozsa, o'sha tilda).
@@ -86,6 +114,7 @@ class Agent:
         self.memory = []
         self.stop_requested = False
         self.running = False
+        self.want_app = False
 
     def stop(self):
         self.stop_requested = True
@@ -104,8 +133,8 @@ class Agent:
             return "Hozir boshqa vazifa bajarilmoqda. Tugashini kuting."
         tid = task_id or self.store.add_task(task, task, st.ACTIVE)["id"]
         self.store.update_task(tid, status=st.ACTIVE)
-        answer = self._run(cfg, task)
-        failed = answer.startswith(("Xato", "To'xtatildi", "AI xatosi", "Avval"))
+        answer = self._run(cfg, task, planned=task_id is not None)
+        failed = answer.startswith(("Xato", "Hamroh hozir", "Bir joyda", "To'xtatildi", "AI xatosi", "Avval"))
         t = self.store.task(tid)
         if t and t.get("repeat") == "daily":
             self.store.update_task(tid, status=st.SCHEDULED, result=answer[:1500])
@@ -113,7 +142,36 @@ class Agent:
             self.store.update_task(tid, status=st.FAILED if failed else st.DONE, result=answer[:1500])
         return answer
 
-    def _run(self, cfg, task):
+    def _intent(self, ask, task, name, lang):
+        """Suhbatmi yoki ish? Ekran rasmi yuborilmaydi. Qaytaradi: (javob, maqsad) — bittasi None."""
+        system = INTENT.format(now=datetime.now().strftime("%Y-%m-%d %H:%M, %A"), name=name, lang=lang,
+                               tasks=self.store.tasks_text(), facts=self.store.facts_text(), apps=self.pc.apps_text(), recent=self.pc.recent_text())
+        for _ in range(2):
+            reply = ask(system, self.memory[-12:] + [{"role": "user", "text": task}], None)
+            try:
+                o = json.loads(reply[reply.find("{"):reply.rfind("}") + 1])
+            except Exception:
+                continue
+            if not isinstance(o, dict):
+                continue
+            if o.get("tur") == "ilova_ochish" and o.get("ilova"):
+                app = str(o["ilova"])
+                if self.pc.open_app(app):
+                    return f"{app} ilovasini ochdim.", None
+                return None, f"{app} ni ochish"
+            if o.get("tur") == "yorliq" and isinstance(o.get("ilovalar"), list) and o["ilovalar"]:
+                names = [str(n) for n in o["ilovalar"]][:60]
+                if len(names) > 2 and not self.ui.ask(f"{len(names)} ta ilova yorlig'ini ish stoliga chiqaraymi?\n"
+                                                      + ", ".join(names)[:500], "Ha", "Yo'q"):
+                    return "Xo'p, chiqarmadim.", None
+                return self.pc.shortcuts(names), None
+            if o.get("tur") == "ish" and o.get("maqsad"):
+                return None, str(o["maqsad"])
+            if o.get("javob"):
+                return str(o["javob"]), None
+        return "Tushunmadim, boshqacharoq qilib ayting-chi?", None
+
+    def _run(self, cfg, task, planned=False):
         prov = cfg.get("provider", "hamroh")
         if prov == "hamroh":
             if not cfg.get("token"):
@@ -133,21 +191,36 @@ class Agent:
         lang = {"uz": "o'zbek (lotin yozuvida)", "ru": "rus", "en": "ingliz"}.get(cfg.get("lang", "uz"), "o'zbek")
         self.running, self.stop_requested = True, False
         steps, bad, hidden = [], 0, False
+        last, same = None, 0
         try:
+            goal = task
+            self.want_app = False
+            if not planned:
+                answer, goal = self._intent(ask, task, name, lang)
+                if answer is not None:
+                    self._remember(task, answer)
+                    return answer
+                self.ui.status(goal)
+            apps = self.pc.apps_text()
+            # «ilova» deyilgan bo'lsa, AI sayt manzilini bersa ham, o'rnatilgan ilova ochiladi
+            self.want_app = any(w in (goal + " " + task).lower() for w in ("ilova", "prilo", "prila", "dastur", "o'rnatilgan", "yuklangan"))
             for _ in range(MAX_STEPS):
                 if self.stop_requested:
                     return "To'xtatildi."
                 w, h = self.pc.screen_size()
                 screen = self.pc.read_screen()
                 shot = self.pc.screenshot()
-                obs = f"VAZIFA: {task}\n\n"
+                obs = (f"VAZIFA: {goal}\n(Foydalanuvchi aytgani: {task})\n"
+                       "Faqat shu vazifani qil. U bajarilishi bilan darrov \"tugatish\". Qo'shimcha ish boshlama. "
+                       "Ekranda natijani ko'rmaguningcha \"bajarildi\" dema; bo'lmasa, rostini ayt.\n"
+                       f"O'rnatilgan ilovalar: {apps}\n\n")
                 if steps:
                     obs += "Qilingan qadamlar:\n" + "\n".join("- " + s for s in steps[-15:]) + "\n\n"
                 obs += f"Ekran: {w}x{h}. Rasm kengligi 1280 ga kichraytirilgan.\nHOZIRGI EKRAN:\n{screen}\n\nKeyingi BITTA amalni JSON qilib ber."
                 msgs = self.memory[-12:] + [{"role": "user", "text": obs}]
                 system = SYSTEM.format(now=datetime.now().strftime("%Y-%m-%d %H:%M, %A"), name=name, lang=lang,
-                                       facts=self.store.facts_text(), tasks=self.store.tasks_text(),
-                                       skills=("\nAvval shunga o'xshash ishni shunday bajargansan:\n" + sim) if (sim := self.store.similar_skills(task)) else "")
+                                       facts=self.store.facts_text(), tasks="(bu yerda ko'rsatilmaydi)",
+                                       skills="")
                 reply = ask(system, msgs, shot)
                 a = parse(reply)
                 if a is None:
@@ -161,13 +234,21 @@ class Agent:
                     self.ui.status(a["fikr"])
                 if act == "tugatish":
                     ans = a.get("javob") or "Tayyor."
-                    if len(steps) >= 3 and not any("BAJARILMADI" in x for x in steps):
-                        try:
-                            self.store.add_skill(task, steps)
-                        except Exception:
-                            pass
                     self._remember(task, ans)
                     return ans
+                sig = json.dumps({k: v for k, v in a.items() if k not in ("fikr", "tasdiq")}, sort_keys=True)
+                same = same + 1 if sig == last else 1
+                last = sig
+                if same >= 3 and act not in ("kutish", "surish"):
+                    ans = "Bir joyda aylanib qoldim, shuning uchun to'xtadim. Ishni bajara olmadim: " + goal
+                    self._remember(task, ans)
+                    return ans
+                if act in ("rejalashtir", "eslatma"):
+                    what = a.get("vazifa") or a.get("matn") or ""
+                    often = "har kuni " if str(a.get("takror", "")).startswith("har") else ""
+                    if not self.ui.ask(f"Rejaga qo'shaymi?\n{often}{a.get('vaqt', '')} — {what}", "Ha", "Yo'q"):
+                        steps.append(f"{act} — foydalanuvchi RAD ETDI")
+                        continue
                 internal = self.internal(a)
                 if internal is not None:
                     steps.append(f"{act} → {internal}")
@@ -248,7 +329,7 @@ class Agent:
         act = a.get("amal")
         pc = self.pc
         if act == "ochish":
-            return pc.open(a.get("nima", ""))
+            return pc.open(a.get("nima", ""), prefer_app=self.want_app)
         if act == "bosish":
             return pc.click(a)
         if act == "ikki_bosish":

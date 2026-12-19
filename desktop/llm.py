@@ -14,7 +14,7 @@ NAMES = {
 }
 DEFAULT_MODELS = {
     "claude": "claude-sonnet-5-5",
-    "gemini": "gemini-2.5-flash",
+    "gemini": "gemini-3.5-flash-lite",
     "openai": "gpt-4o",
     "zhipu": "glm-4.5v",
 }

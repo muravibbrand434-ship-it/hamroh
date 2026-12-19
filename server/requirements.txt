@@ -1,0 +1,2 @@
+# Server ovozi uchun (tizimda ffmpeg ham kerak)
+edge-tts==7.3.1

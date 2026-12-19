@@ -57,6 +57,30 @@ TTS_VOICES = {"uz-UZ-SardorNeural": "Sardor (erkak)", "uz-UZ-MadinaNeural": "Mad
 TTS_CACHE = {}
 
 
+def edge_tts_audio(voice, text, wav):
+    """Azure kaliti bo'lmaganda: bepul Edge ovozi (norasmiy; o'zimiz ishlatish uchun)."""
+    import asyncio
+    import io
+    import wave
+    import edge_tts
+
+    async def yig():
+        return b"".join([p["data"] async for p in edge_tts.Communicate(text, voice).stream() if p["type"] == "audio"])
+    mp3 = asyncio.run(asyncio.wait_for(yig(), 30))
+    if not wav or not mp3:
+        return mp3
+    pcm = subprocess.run(["ffmpeg", "-loglevel", "error", "-i", "pipe:0", "-f", "s16le", "-ac", "1", "-ar", "24000", "pipe:1"],
+                         input=mp3, capture_output=True, check=True, timeout=30,
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0)).stdout
+    b = io.BytesIO()
+    with wave.open(b, "wb") as w:
+        w.setnchannels(1)
+        w.setsampwidth(2)
+        w.setframerate(24000)
+        w.writeframes(pcm)
+    return b.getvalue()
+
+
 def tts(c, text, wav=False):
     """Matnni Hamroh ovozida (mp3) qaytaradi."""
     import urllib.request, urllib.error
@@ -73,8 +97,11 @@ def tts(c, text, wav=False):
         headers={"Ocp-Apim-Subscription-Key": c["tts_key"], "Content-Type": "application/ssml+xml",
                  "X-Microsoft-OutputFormat": "riff-24khz-16bit-mono-pcm" if wav else "audio-24khz-48kbitrate-mono-mp3", "User-Agent": "hamroh-server"})
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            audio = r.read()
+        if not c.get("tts_key"):
+            audio = edge_tts_audio(voice, text, wav)
+        else:
+            with urllib.request.urlopen(req, timeout=30) as r:
+                audio = r.read()
     except urllib.error.HTTPError as e:
         raise llm.LlmError("Ovoz kaliti noto'g'ri yoki hudud mos emas." if e.code in (401, 403) else f"Ovoz xizmati xatosi ({e.code})")
     except Exception:
@@ -123,6 +150,18 @@ def ai_order(c, image=False, audio=False):
     return [(p, keys[p]) for p in want if p in keys]
 
 
+def ask_ai(prov, key, model, system, msgs, image, audio, waits=(2, 6, 15)):
+    """Vaqtinchalik xatoda (429 limit, 500/503 yuklama) kutib, qayta urinadi."""
+    for w in (*waits, None):
+        try:
+            return llm.complete(prov, key, model, system, msgs, image, audio)
+        except llm.LlmError as e:
+            if w is None or not re.search(r"\((429|500|503)\)", str(e)):
+                raise
+            print(f"[AI] {prov} band, {w} soniyadan keyin qayta urinaman", flush=True)
+            time.sleep(w)
+
+
 def ai_complete(c, system, msgs, image=None, audio=None):
     order = ai_order(c, bool(image), bool(audio))
     if not order:
@@ -132,7 +171,7 @@ def ai_complete(c, system, msgs, image=None, audio=None):
     for prov, key in order:
         model = models.get(prov) or (c.get("model") if prov == c.get("provider") else "") or llm.DEFAULT_MODELS[prov]
         try:
-            text = llm.complete(prov, key, model, system, msgs, image, audio)
+            text = ask_ai(prov, key, model, system, msgs, image, audio)
             if text and text.strip():
                 stat_ai(prov, True)
                 return text
@@ -388,8 +427,6 @@ class PublicHandler(BaseHTTPRequestHandler):
 
         if path == "/v1/tts":
             c = cfg()
-            if not c.get("tts_key"):
-                return self._send(503, {"error": "Ovoz ulanmagan"})
             if row["expires"] <= int(time.time()):
                 return self._send(402, {"error": "Obuna muddati tugagan."})
             text = str(data.get("text", "")).strip()
